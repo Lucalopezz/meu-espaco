@@ -1,4 +1,10 @@
-import type { PlanVolumeSummary, WorkoutSession } from '@meu-espaco/shared';
+import {
+  WORKOUT_SET_TYPE_META,
+  computeExerciseRawSets,
+  resolveExerciseSetBlocks,
+  type PlanVolumeSummary,
+  type WorkoutSession,
+} from '@meu-espaco/shared';
 import { Pencil, Plus } from 'lucide-react';
 import type { WorkoutPlanWithVolume } from '../../lib/api';
 import type { EffectiveWorkoutSession } from '../../lib/workoutLayers';
@@ -12,7 +18,8 @@ export interface WorkoutSessionsGridProps {
 }
 
 /**
- * Grade de sessões do plano de treino com destaque visual dos deltas aplicados pela camada visualizada.
+ * Grade de sessões do plano de treino com destaque visual dos blocos de tipo de série
+ * (Work-set, Muscle Round, Cluster, Rest-Pause, Back-off etc.) e deltas da camada visualizada.
  */
 export function WorkoutSessionsGrid({
   plan,
@@ -46,7 +53,7 @@ export function WorkoutSessionsGrid({
           {effectiveSessions.map((s) => {
             const rawSession = plan.sessions.find((orig) => orig.id === s.id) ?? null;
             const sessionVol = viewedVolume.bySession.find((x) => x.sessionId === s.id);
-            const deltaSets = s.effectiveTotalSets - s.baseTotalSets;
+            const deltaSets = Math.round((s.effectiveTotalSets - s.baseTotalSets) * 100) / 100;
             return (
               <div
                 key={s.id}
@@ -80,39 +87,88 @@ export function WorkoutSessionsGrid({
                 </div>
 
                 <ul className="divide-y divide-[var(--border-light)] px-4 py-1 text-sm">
-                  {s.exercises.map((item, idx) => (
-                    <li key={item.id} className="py-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="mr-1.5 font-mono text-xs text-[var(--text-muted)]">
-                            {idx + 1}.
-                          </span>
-                          <span className="font-medium text-[var(--text)]">
-                            {item.exercise?.name ?? item.exerciseId}
-                          </span>
-                          {item.addedByLayerName && (
-                            <span className="ml-1.5 rounded-md bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--primary)]">
-                              {item.addedByLayerName}
+                  {s.exercises.map((item, idx) => {
+                    const blocks = resolveExerciseSetBlocks(item);
+                    const isSimpleWorkSet =
+                      blocks.length === 1 &&
+                      blocks[0].type === 'work_set' &&
+                      blocks[0].volumeFactor === 1;
+                    const rawSets = computeExerciseRawSets(item);
+                    const hasWeightedDiff = item.effectiveSets !== rawSets;
+
+                    return (
+                      <li key={item.id} className="py-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="mr-1.5 font-mono text-xs text-[var(--text-muted)]">
+                              {idx + 1}.
                             </span>
-                          )}
-                          {!item.addedByLayerName && item.setsDeltaFromBase !== 0 && (
-                            <span className="ml-1.5 rounded-md bg-[var(--success-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--success)]">
-                              {item.setsDeltaFromBase > 0
-                                ? `+${item.setsDeltaFromBase}s`
-                                : `${item.setsDeltaFromBase}s`}
+                            <span className="font-medium text-[var(--text)]">
+                              {item.exercise?.name ?? item.exerciseId}
+                            </span>
+                            {item.addedByLayerName && (
+                              <span className="ml-1.5 rounded-md bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--primary)]">
+                                {item.addedByLayerName}
+                              </span>
+                            )}
+                            {!item.addedByLayerName && item.setsDeltaFromBase !== 0 && (
+                              <span className="ml-1.5 rounded-md bg-[var(--success-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--success)]">
+                                {item.setsDeltaFromBase > 0
+                                  ? `+${item.setsDeltaFromBase}s`
+                                  : `${item.setsDeltaFromBase}s`}
+                              </span>
+                            )}
+                          </div>
+
+                          {isSimpleWorkSet && (
+                            <span className="shrink-0 rounded-lg bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text)]">
+                              {blocks[0].sets} × {blocks[0].repRange}
+                              {item.baseLoadKg !== null ? ` · ${item.baseLoadKg}kg` : ''}
                             </span>
                           )}
                         </div>
-                        <span className="shrink-0 rounded-lg bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--text)]">
-                          {item.sets} × {item.repRange}
-                          {item.baseLoadKg !== null ? ` · ${item.baseLoadKg}kg` : ''}
-                        </span>
-                      </div>
-                      {item.notes && (
-                        <p className="mt-1 text-xs text-[var(--text-muted)]">{item.notes}</p>
-                      )}
-                    </li>
-                  ))}
+
+                        {!isSimpleWorkSet && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-4">
+                            {blocks.map((block, bIdx) => {
+                              const meta = WORKOUT_SET_TYPE_META[block.type];
+                              const isSpecial = block.type !== 'work_set';
+                              return (
+                                <span
+                                  key={`${bIdx}-${block.type}`}
+                                  title={`${meta.label} (${block.volumeFactor}× por série)`}
+                                  className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                    isSpecial
+                                      ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                                      : 'bg-[var(--bg-subtle)] text-[var(--text)]'
+                                  }`}
+                                >
+                                  {block.sets}× {meta.shortLabel} {block.repRange}
+                                </span>
+                              );
+                            })}
+                            {hasWeightedDiff && (
+                              <span
+                                className="rounded-md bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[var(--primary)]"
+                                title="Equivalência em séries válidas para o cálculo de volume semanal"
+                              >
+                                = {item.effectiveSets}s válidas
+                              </span>
+                            )}
+                            {item.baseLoadKg !== null && (
+                              <span className="rounded-lg bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--text-secondary)]">
+                                {item.baseLoadKg}kg
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {item.notes && (
+                          <p className="mt-1 text-xs text-[var(--text-muted)]">{item.notes}</p>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );
