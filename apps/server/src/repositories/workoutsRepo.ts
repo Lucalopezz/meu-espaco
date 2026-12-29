@@ -18,6 +18,7 @@ import type {
 } from '@meu-espaco/shared';
 import type { Db } from '../db/index.js';
 import { withTransaction } from '../db/index.js';
+import { parseSetBlocksJson, serializeSetBlocksJson } from '../utils/workoutVolume.js';
 
 export interface CreateWorkoutFolderRepoInput {
   id: string;
@@ -423,6 +424,7 @@ export class WorkoutsRepository {
       exercise_id: string;
       sets: number;
       rep_range: string;
+      set_blocks_json: string | null;
       base_load_kg: number | null;
       rest_seconds: number;
       notes: string;
@@ -443,6 +445,7 @@ export class WorkoutsRepository {
           exerciseId: e.exercise_id,
           sets: Number(e.sets),
           repRange: e.rep_range,
+          setBlocks: parseSetBlocksJson(e.set_blocks_json, Number(e.sets), e.rep_range),
           baseLoadKg: e.base_load_kg === null ? null : Number(e.base_load_kg),
           restSeconds: Number(e.rest_seconds),
           notes: e.notes,
@@ -541,8 +544,8 @@ export class WorkoutsRepository {
 
       const insEx = this.db.prepare(
         `INSERT INTO workout_session_exercises
-         (id, session_id, exercise_id, sets, rep_range, base_load_kg, rest_seconds, notes, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, session_id, exercise_id, sets, rep_range, set_blocks_json, base_load_kg, rest_seconds, notes, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       session.exercises.forEach((ex, idx) => {
         insEx.run(
@@ -551,6 +554,7 @@ export class WorkoutsRepository {
           ex.exerciseId,
           ex.sets,
           ex.repRange,
+          serializeSetBlocksJson(ex.setBlocks),
           ex.baseLoadKg,
           ex.restSeconds,
           ex.notes,
@@ -590,8 +594,8 @@ export class WorkoutsRepository {
         this.db.prepare('DELETE FROM workout_session_exercises WHERE session_id = ?').run(sessionId);
         const insEx = this.db.prepare(
           `INSERT INTO workout_session_exercises
-           (id, session_id, exercise_id, sets, rep_range, base_load_kg, rest_seconds, notes, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, session_id, exercise_id, sets, rep_range, set_blocks_json, base_load_kg, rest_seconds, notes, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
         patch.exercises.forEach((ex, idx) => {
           insEx.run(
@@ -600,6 +604,7 @@ export class WorkoutsRepository {
             ex.exerciseId,
             ex.sets,
             ex.repRange,
+            serializeSetBlocksJson(ex.setBlocks),
             ex.baseLoadKg,
             ex.restSeconds,
             ex.notes,
@@ -651,6 +656,7 @@ export class WorkoutsRepository {
       exercise_id: string | null;
       sets_delta: number;
       rep_range: string;
+      set_blocks_json: string | null;
       base_load_kg: number | null;
       rest_seconds: number;
       notes: string;
@@ -672,6 +678,10 @@ export class WorkoutsRepository {
         exerciseId: i.exercise_id,
         setsDelta: Number(i.sets_delta),
         repRange: i.rep_range,
+        setBlocks:
+          i.action === 'add_exercise'
+            ? parseSetBlocksJson(i.set_blocks_json, Number(i.sets_delta), i.rep_range)
+            : [],
         baseLoadKg: i.base_load_kg === null ? null : Number(i.base_load_kg),
         restSeconds: Number(i.rest_seconds),
         notes: i.notes,
@@ -696,8 +706,8 @@ export class WorkoutsRepository {
 
       const insItem = this.db.prepare(
         `INSERT INTO workout_layer_items
-         (id, layer_id, session_id, action, session_exercise_id, exercise_id, sets_delta, rep_range, base_load_kg, rest_seconds, notes, insert_position, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, layer_id, session_id, action, session_exercise_id, exercise_id, sets_delta, rep_range, set_blocks_json, base_load_kg, rest_seconds, notes, insert_position, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       layer.items.forEach((item, idx) => {
         insItem.run(
@@ -709,6 +719,7 @@ export class WorkoutsRepository {
           item.exerciseId,
           item.setsDelta,
           item.repRange,
+          item.action === 'add_exercise' ? serializeSetBlocksJson(item.setBlocks) : null,
           item.baseLoadKg,
           item.restSeconds,
           item.notes,
@@ -744,8 +755,8 @@ export class WorkoutsRepository {
         this.db.prepare('DELETE FROM workout_layer_items WHERE layer_id = ?').run(layerId);
         const insItem = this.db.prepare(
           `INSERT INTO workout_layer_items
-           (id, layer_id, session_id, action, session_exercise_id, exercise_id, sets_delta, rep_range, base_load_kg, rest_seconds, notes, insert_position, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, layer_id, session_id, action, session_exercise_id, exercise_id, sets_delta, rep_range, set_blocks_json, base_load_kg, rest_seconds, notes, insert_position, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
         patch.items.forEach((item, idx) => {
           insItem.run(
@@ -757,6 +768,7 @@ export class WorkoutsRepository {
             item.exerciseId,
             item.setsDelta,
             item.repRange,
+            item.action === 'add_exercise' ? serializeSetBlocksJson(item.setBlocks) : null,
             item.baseLoadKg,
             item.restSeconds,
             item.notes,
@@ -824,6 +836,7 @@ export class WorkoutsRepository {
       exercise_id: string | null;
       sets_delta: number;
       rep_range: string;
+      set_blocks_json: string | null;
       base_load_kg: number | null;
       rest_seconds: number;
       notes: string;
@@ -842,6 +855,10 @@ export class WorkoutsRepository {
         exerciseId: i.exercise_id,
         setsDelta: Number(i.sets_delta),
         repRange: i.rep_range,
+        setBlocks:
+          i.action === 'add_exercise'
+            ? parseSetBlocksJson(i.set_blocks_json, Number(i.sets_delta), i.rep_range)
+            : [],
         baseLoadKg: i.base_load_kg === null ? null : Number(i.base_load_kg),
         restSeconds: Number(i.rest_seconds),
         notes: i.notes,
@@ -892,6 +909,7 @@ export class WorkoutsRepository {
       exercise_id: string;
       sets: number;
       rep_range: string;
+      set_blocks_json: string | null;
       base_load_kg: number | null;
       rest_seconds: number;
       notes: string;
@@ -906,6 +924,7 @@ export class WorkoutsRepository {
         exerciseId: e.exercise_id,
         sets: Number(e.sets),
         repRange: e.rep_range,
+        setBlocks: parseSetBlocksJson(e.set_blocks_json, Number(e.sets), e.rep_range),
         baseLoadKg: e.base_load_kg === null ? null : Number(e.base_load_kg),
         restSeconds: Number(e.rest_seconds),
         notes: e.notes,

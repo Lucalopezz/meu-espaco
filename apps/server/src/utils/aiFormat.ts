@@ -6,6 +6,7 @@ import type {
   AiManifest,
   AiWorkoutsSnapshot,
 } from '@meu-espaco/shared';
+import { formatSetBlocksSummary } from './workoutVolume.js';
 
 const STATUS_LABELS: Record<'below' | 'optimal' | 'above', string> = {
   below: 'abaixo',
@@ -95,8 +96,9 @@ export function formatAiWorkoutsMarkdown(snapshot: AiWorkoutsSnapshot): string {
         const load = ex.baseLoadKg !== null ? ` · ${ex.baseLoadKg} kg` : '';
         const sec = ex.secondaryMuscles.length ? ` | sec: ${ex.secondaryMuscles.join(', ')}` : '';
         const notes = ex.notes ? ` — ${ex.notes}` : '';
+        const setsDesc = formatSetBlocksSummary(ex);
         lines.push(
-          `- ${ex.name}: ${ex.sets}× ${ex.repRange}${load} [${ex.primaryMuscle}${sec}]${notes}`
+          `- ${ex.name}: ${setsDesc}${load} [${ex.primaryMuscle}${sec}]${notes}`
         );
       }
       lines.push('');
