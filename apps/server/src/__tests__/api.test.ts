@@ -832,4 +832,113 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
       body: JSON.stringify({ active: true }),
     });
   });
+
+  it('supports workout set types (Work-set, Muscle Round, Cluster, Rest-Pause, Top/Back-off, Drop-Set) with weighted volume (issue #18)', async () => {
+    const plan = await reqJson<{ id: string }>('/api/workouts/plans', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Plano Técnicas Teste',
+        subtitle: 'Validação de tipos de série e volume ponderado',
+        active: false,
+      }),
+    });
+    assert.equal(plan.status, 201);
+
+    const session = await reqJson<{
+      id: string;
+      exercises: Array<{
+        id: string;
+        sets: number;
+        setBlocks: Array<{ type: string; sets: number; repRange: string; volumeFactor: number }>;
+      }>;
+    }>(`/api/workouts/plans/${plan.data.id}/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Sessão Técnicas',
+        exercises: [
+          // 1) Exercício padrão sem setBlocks -> deve gerar 1 bloco work_set (1.0x) = 2 séries válidas
+          {
+            exerciseId: 'ex_supino_reto_halter',
+            sets: 2,
+            repRange: '6-10',
+          },
+          // 2) Mistura no mesmo exercício: 1x Work-set (1x) + 1x Muscle Round (2x padrão) = 3 séries válidas
+          {
+            exerciseId: 'ex_cadeira_extensora',
+            setBlocks: [
+              { type: 'work_set', sets: 1, repRange: '5-9' },
+              { type: 'muscle_round', sets: 1, repRange: '6x4 (10-15s)' },
+            ],
+          },
+          // 3) Top Set (1x) + Back-off Set (1x) = 2 séries válidas
+          {
+            exerciseId: 'ex_agachamento_hack',
+            setBlocks: [
+              { type: 'top_set', sets: 1, repRange: '5-7' },
+              { type: 'back_off', sets: 1, repRange: '8-12' },
+            ],
+          },
+          // 4) Drop-Set com fator customizado (override de 1.5x para 2.0x) = 2 séries válidas
+          {
+            exerciseId: 'ex_elev_lateral_halter',
+            setBlocks: [{ type: 'drop_set', sets: 1, repRange: '10-12 + drop', volumeFactor: 2 }],
+          },
+        ],
+      }),
+    });
+    assert.equal(session.status, 201);
+    assert.equal(session.data.exercises.length, 4);
+    assert.equal(session.data.exercises[0].setBlocks[0].type, 'work_set');
+    assert.equal(session.data.exercises[0].setBlocks[0].volumeFactor, 1);
+    assert.equal(session.data.exercises[1].setBlocks.length, 2);
+    assert.equal(session.data.exercises[1].setBlocks[1].type, 'muscle_round');
+    assert.equal(session.data.exercises[1].setBlocks[1].volumeFactor, 2);
+    assert.equal(session.data.exercises[3].setBlocks[0].volumeFactor, 2);
+
+    // Aloca a sessão 1x/sem e verifica o volume semanal ponderado:
+    // Peito: 2 (Work-set)
+    // Quadríceps: 3 (1 Work-set + 1 MR) + 2 (1 Top + 1 Back-off) = 5
+    // Deltóide Lateral: 2 (1 Drop-Set 2.0x)
+    // Total direto = 2 + 3 + 2 + 2 = 9 séries válidas (vs 6 séries brutas)
+    const updatedPlan = await reqJson<{
+      volume: {
+        totalDirectSets: number;
+        byMuscle: Array<{ muscleGroupId: string; directSets: number }>;
+      };
+    }>(`/api/workouts/plans/${plan.data.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ weekSchedule: { seg: session.data.id } }),
+    });
+    assert.equal(updatedPlan.status, 200);
+    assert.equal(updatedPlan.data.volume.totalDirectSets, 9);
+
+    const quad = updatedPlan.data.volume.byMuscle.find((m) => m.muscleGroupId === 'quadriceps')!;
+    assert.equal(quad.directSets, 5);
+    const latDelt = updatedPlan.data.volume.byMuscle.find(
+      (m) => m.muscleGroupId === 'deltoide_lateral'
+    )!;
+    assert.equal(latDelt.directSets, 2);
+
+    // Duplicação preserva blocos de série e equivalência
+    const dup = await reqJson<{
+      id: string;
+      volume: { totalDirectSets: number };
+      sessions: Array<{ exercises: Array<{ setBlocks: Array<{ type: string }> }> }>;
+    }>(`/api/workouts/plans/${plan.data.id}/duplicate`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Cópia Técnicas' }),
+    });
+    assert.equal(dup.status, 201);
+    assert.equal(dup.data.volume.totalDirectSets, 9);
+    assert.equal(dup.data.sessions[0].exercises[1].setBlocks[1].type, 'muscle_round');
+
+    // API de IA (Markdown) exibe as técnicas e a equivalência de séries válidas
+    const aiMd = await (await fetch(`${baseUrl}/api/ai/workouts.md`)).text();
+    assert.ok(aiMd.includes('Muscle Round'));
+    assert.ok(aiMd.includes('= 3 séries válidas'));
+
+    // Limpeza dos planos temporários do teste
+    await reqJson(`/api/workouts/plans/${dup.data.id}`, { method: 'DELETE' });
+    await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
+  });
 });
