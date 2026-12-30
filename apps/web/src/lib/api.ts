@@ -14,6 +14,7 @@ import type {
   CreateExerciseInput,
   CreateFoodInput,
   CreateRecipeInput,
+  CreateUserNoteInput,
   CreateWeightLogInput,
   CreateWorkoutFolderInput,
   CreateWorkoutLayerInput,
@@ -43,6 +44,7 @@ import type {
   UpdateRecipeInput,
   UpdateRoutineInput,
   UpdateSettingsInput,
+  UpdateUserNoteInput,
   UpdateUserProfileInput,
   UpdateWeekDayIntegrationInput,
   UpdateWeightLogInput,
@@ -50,6 +52,7 @@ import type {
   UpdateWorkoutLayerInput,
   UpdateWorkoutPlanInput,
   UpdateWorkoutSessionInput,
+  UserNote,
   UserProfile,
   WeekDayKey,
   WeightHistoryResponse,
@@ -417,8 +420,27 @@ export const profileApi = {
     }),
 };
 
+export const notesApi = {
+  list: () => api<UserNote[]>('/api/notes'),
+  get: (id: string) => api<UserNote>(`/api/notes/${id}`),
+  create: (payload: CreateUserNoteInput) =>
+    api<UserNote>('/api/notes?source=ui', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: UpdateUserNoteInput) =>
+    api<UserNote>(`/api/notes/${id}?source=ui`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) =>
+    api<DeletedResponse>(`/api/notes/${id}?source=ui`, {
+      method: 'DELETE',
+    }),
+};
+
 export interface LiveSyncEvent {
-  module: 'calendar' | 'workouts' | 'diet' | 'integration';
+  module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes';
   source: string;
   updatedAt: string;
 }

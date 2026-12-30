@@ -59,7 +59,7 @@ export function App() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
-  const [syncTicks, setSyncTicks] = useState({ calendar: 0, workouts: 0, diet: 0 });
+  const [syncTicks, setSyncTicks] = useState({ calendar: 0, workouts: 0, diet: 0, notes: 0 });
   const [aiShareOpen, setAiShareOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
@@ -116,6 +116,7 @@ export function App() {
             ? prev.workouts + 1
             : prev.workouts,
         diet: ev.module === 'diet' || ev.module === 'integration' ? prev.diet + 1 : prev.diet,
+        notes: ev.module === 'notes' ? prev.notes + 1 : prev.notes,
       }));
       if (ev.source !== 'ui') {
         toast('Atualizado em tempo real');
@@ -293,6 +294,7 @@ export function App() {
             <KnowledgeModule
               initialSlug={knowledgeSlug}
               onSlugChange={handleKnowledgeSlugChange}
+              syncTick={syncTicks.notes}
               topBanner={
                 showWelcomeBanner && auth.user ? (
                   <WelcomeTourBanner
@@ -345,8 +347,8 @@ export function App() {
         onClose={() => setProfileOpen(false)}
         onSaved={() =>
           setSyncTicks((prev) => ({
+            ...prev,
             calendar: prev.calendar + 1,
-            workouts: prev.workouts,
             diet: prev.diet + 1,
           }))
         }
@@ -356,8 +358,8 @@ export function App() {
         onClose={() => setWeightOpen(false)}
         onWeightSynced={() =>
           setSyncTicks((prev) => ({
+            ...prev,
             calendar: prev.calendar + 1,
-            workouts: prev.workouts,
             diet: prev.diet + 1,
           }))
         }

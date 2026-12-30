@@ -138,7 +138,7 @@ function createAuthFetchMock(initial: MockFetchConfig) {
       return jsonResponse({ days: [] });
     }
 
-    if (url === '/api/diet/templates' || url === '/api/workouts/plans') {
+    if (url === '/api/diet/templates' || url === '/api/workouts/plans' || url === '/api/notes') {
       return jsonResponse([]);
     }
 
