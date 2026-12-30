@@ -256,4 +256,29 @@ describe('Integration (web) — WorkoutsModule (pastas + pré-visualização + M
       expect(mockWorkoutsApi.updatePlan).toHaveBeenCalledWith('wp_2', { folderId: null });
     });
   });
+
+  it('allows deleting a volume layer directly from the layers bar with inline confirmation', async () => {
+    const user = userEvent.setup();
+    mockWorkoutsApi.deleteLayer.mockResolvedValue({ deleted: true });
+
+    render(
+      <ToastProvider>
+        <WorkoutsModule syncTick={0} />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Upper / Lower' })).toBeInTheDocument();
+    });
+
+    // Primeiro clique abre confirmação inline sem apagar ainda
+    await user.click(screen.getByRole('button', { name: /Excluir Camada 2 \(\+Volume\)/i }));
+    expect(mockWorkoutsApi.deleteLayer).not.toHaveBeenCalled();
+
+    // Confirmar exclusão chama a API
+    await user.click(screen.getByRole('button', { name: /Confirmar exclusão/i }));
+    await waitFor(() => {
+      expect(mockWorkoutsApi.deleteLayer).toHaveBeenCalledWith('wpl_2');
+    });
+  });
 });
