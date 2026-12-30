@@ -195,6 +195,20 @@ export function VolumeLayersModal({
 
   const previousLayerLabel = previousLayer ? previousLayer.name : 'Camada 1 — Base';
 
+  const orphanedIndices = items
+    .map((item, idx) => {
+      if (item.action !== 'add_sets') return -1;
+      const prevSession = previousSessionMap.get(item.sessionId);
+      const resolved = resolveLayerTargetExercise(prevSession, item, exerciseMap);
+      return resolved.isOrphaned ? idx : -1;
+    })
+    .filter((idx) => idx !== -1);
+
+  const removeOrphanedItems = () => {
+    const orphanSet = new Set(orphanedIndices);
+    setItems((prev) => prev.filter((_, idx) => !orphanSet.has(idx)));
+  };
+
   const addSetsAdjustment = (sessionId: string, sessionExerciseId: string, exerciseId: string) => {
     const existingIdx = items.findIndex(
       (i) =>
@@ -1054,6 +1068,26 @@ export function VolumeLayersModal({
           )}
         </div>
 
+        {orphanedIndices.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--warn)]/60 bg-[var(--warn-soft)]/50 px-3.5 py-2.5 text-xs text-[var(--warn)]">
+            <span>
+              <strong>
+                {orphanedIndices.length}{' '}
+                {orphanedIndices.length === 1 ? 'ajuste órfão' : 'ajustes órfãos'}
+              </strong>{' '}
+              sem exercício vinculado na sessão. Revincule acima ou remova para poder salvar a
+              camada.
+            </span>
+            <button
+              type="button"
+              onClick={removeOrphanedItems}
+              className="rounded-lg border border-[var(--warn)]/50 bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--warn)] hover:bg-[var(--warn-soft)] cursor-pointer"
+            >
+              Remover órfãos
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between border-t border-[var(--border-light)] pt-3">
           <div>
             {isEdit && layer && onDelete && (
@@ -1076,7 +1110,7 @@ export function VolumeLayersModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || orphanedIndices.length > 0}
               className="min-h-[40px] rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'Salvando...' : 'Salvar camada'}

@@ -449,7 +449,9 @@ export class WorkoutsService {
             ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
             : undefined);
         if (!targetEx) {
-          throw badRequest('Exercício da sessão não encontrado para ajuste de séries.');
+          throw badRequest(
+            `Sessão "${session.name}": exercício não encontrado para ajuste de séries. Revincule ou remova o ajuste órfão antes de salvar.`
+          );
         }
         if (item.setBlocks && item.setBlocks.length > 0) {
           const normalized = normalizeSetBlocksInput(
