@@ -1,7 +1,9 @@
-import { ACTIVITY_LEVEL_PRESETS, type BiologicalSex, type UserProfile } from '@meu-espaco/shared';
-import { Activity, Calculator, Check, Flame, Footprints, Info, Sparkles } from 'lucide-react';
+import type { BiologicalSex, UserProfile } from '@meu-espaco/shared';
+import { Info } from 'lucide-react';
 import { useEnergyProfile } from '../../hooks/useEnergyProfile';
 import { Modal } from '../ui/Modal';
+import { ProfileActivitySection } from './ProfileActivitySection';
+import { ProfileGoalSuggestionsSection } from './ProfileGoalSuggestionsSection';
 
 export interface ProfileModalProps {
   open: boolean;
@@ -30,7 +32,6 @@ export function ProfileModal({ open, onClose, onSaved }: ProfileModalProps) {
         </div>
       ) : (
         <form onSubmit={vm.handleSubmit} className="space-y-5">
-          {/* 1. Dados Corporais */}
           <section className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
               1. Dados pessoais (base da fórmula Mifflin-St Jeor)
@@ -102,210 +103,28 @@ export function ProfileModal({ open, onClose, onSaved }: ProfileModalProps) {
             </div>
           </section>
 
-          {/* 2. Guia + Seletor de Fator de Atividade */}
-          <section className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text)]">
-                  <Activity className="h-3.5 w-3.5 text-[var(--primary)]" />
-                  <span>2. Como escolher seu fator de atividade</span>
-                </h3>
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  Informe sua rotina semanal abaixo para receber uma recomendação ou selecione
-                  diretamente um dos níveis (considere passos diários, treinos e cardio juntos).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => vm.setActivityFactor(vm.recommendedFactor)}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Usar sugerido ({vm.recommendedFactor})</span>
-              </button>
-            </div>
+          <ProfileActivitySection
+            weeklyWorkouts={vm.weeklyWorkouts}
+            weeklyCardioSessions={vm.weeklyCardioSessions}
+            dailySteps={vm.dailySteps}
+            activityFactor={vm.activityFactor}
+            recommendedFactor={vm.recommendedFactor}
+            onChangeWorkouts={vm.setWeeklyWorkouts}
+            onChangeCardio={vm.setWeeklyCardioSessions}
+            onChangeSteps={vm.setDailySteps}
+            onChangeFactor={vm.setActivityFactor}
+          />
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-              <label className="flex flex-col gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                <span>Treinos/semana</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={14}
-                  value={vm.weeklyWorkouts}
-                  onChange={(e) => vm.setWeeklyWorkouts(Number(e.target.value))}
-                  className="min-h-[38px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm text-[var(--text)]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                <span>Cardios/semana</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={14}
-                  value={vm.weeklyCardioSessions}
-                  onChange={(e) => vm.setWeeklyCardioSessions(Number(e.target.value))}
-                  className="min-h-[38px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm text-[var(--text)]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                <span className="inline-flex items-center gap-1">
-                  <Footprints className="h-3 w-3" />
-                  Passos/dia (média)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={50000}
-                  step={500}
-                  value={vm.dailySteps}
-                  onChange={(e) => vm.setDailySteps(Number(e.target.value))}
-                  className="min-h-[38px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm text-[var(--text)]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-medium text-[var(--text-secondary)]">
-                <span>Fator ativo (ajuste fino)</span>
-                <input
-                  type="number"
-                  min={1.1}
-                  max={2.4}
-                  step={0.025}
-                  required
-                  value={vm.activityFactor}
-                  onChange={(e) => vm.setActivityFactor(Number(e.target.value))}
-                  className="min-h-[38px] rounded-xl border border-[var(--primary)]/50 bg-[var(--bg)] px-3 py-1.5 text-sm font-bold text-[var(--primary)]"
-                />
-              </label>
-            </div>
+          <ProfileGoalSuggestionsSection
+            bmr={vm.bmr}
+            tdee={vm.tdee}
+            activityFactor={vm.activityFactor}
+            goalMode={vm.goalMode}
+            selectedSuggestion={vm.selectedSuggestion}
+            suggestions={vm.suggestions}
+            onSelectGoalMode={vm.setGoalMode}
+          />
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {ACTIVITY_LEVEL_PRESETS.map((preset) => {
-                const selected = Math.abs(vm.activityFactor - preset.factor) < 0.005;
-                const isRec = Math.abs(vm.recommendedFactor - preset.factor) < 0.005;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => vm.setActivityFactor(preset.factor)}
-                    className={`flex flex-col gap-1 rounded-xl border p-3 text-left transition cursor-pointer ${
-                      selected
-                        ? 'border-[var(--primary)] bg-[var(--primary-soft)]/70'
-                        : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-xs font-bold text-[var(--text)]">
-                        {preset.label}{' '}
-                        <span className="font-mono text-[var(--primary)]">({preset.factor})</span>
-                      </span>
-                      {isRec && (
-                        <span className="rounded-full bg-[var(--success-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--success)]">
-                          Sugerido
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] font-medium text-[var(--text-secondary)]">
-                      {preset.workoutsGuide} · {preset.cardioGuide}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {preset.stepsGuide} — {preset.routineGuide}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 3. Resultado Mifflin-St Jeor em tempo real */}
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                <Calculator className="h-3.5 w-3.5 text-[var(--primary)]" />
-                <span>TMB (Basal — Mifflin-St Jeor)</span>
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--text)]">
-                {vm.bmr}{' '}
-                <span className="text-xs font-medium text-[var(--text-muted)]">kcal/dia</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                Gasto em repouso absoluto
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                <Flame className="h-3.5 w-3.5 text-[#e67c00]" />
-                <span>GET / TDEE (Manutenção)</span>
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--text)]">
-                {vm.tdee}{' '}
-                <span className="text-xs font-medium text-[var(--text-muted)]">kcal/dia</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                TMB × {vm.activityFactor} (fator de atividade)
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--primary)]/40 bg-[var(--primary-soft)]/60 p-3.5">
-              <div className="text-xs font-semibold text-[var(--primary)]">
-                Sugestão para seu objetivo
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--text)]">
-                {vm.selectedSuggestion.suggestedKcal}{' '}
-                <span className="text-xs font-medium text-[var(--text-secondary)]">kcal/dia</span>
-              </div>
-              <div className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums">
-                P {vm.selectedSuggestion.suggestedProteinG}g · C{' '}
-                {vm.selectedSuggestion.suggestedCarbsG}g · G {vm.selectedSuggestion.suggestedFatG}g
-              </div>
-            </div>
-          </section>
-
-          {/* 4. Objetivo calórico */}
-          <section className="space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              3. Selecione o objetivo da dieta
-            </h3>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {vm.suggestions.map((sug) => {
-                const selected = sug.mode === vm.goalMode;
-                return (
-                  <button
-                    key={sug.mode}
-                    type="button"
-                    onClick={() => vm.setGoalMode(sug.mode)}
-                    className={`flex flex-col justify-between gap-1.5 rounded-xl border p-3 text-left transition cursor-pointer ${
-                      selected
-                        ? 'border-[var(--primary)] bg-[var(--primary-soft)]/70'
-                        : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold text-[var(--text)]">{sug.label}</span>
-                        {selected && <Check className="h-4 w-4 shrink-0 text-[var(--primary)]" />}
-                      </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
-                        {sug.description}
-                      </p>
-                    </div>
-                    <div className="border-t border-[var(--border-light)] pt-1.5 text-xs tabular-nums">
-                      <strong className="text-[var(--text)]">{sug.suggestedKcal} kcal</strong>
-                      <span className="ml-1.5 text-[11px] text-[var(--text-secondary)]">
-                        ({sug.deltaKcal > 0 ? `+${sug.deltaKcal}` : sug.deltaKcal} kcal)
-                      </span>
-                      <div className="text-[10.5px] text-[var(--text-muted)]">
-                        P {sug.suggestedProteinPerKg} · C {sug.suggestedCarbsPerKg} · G{' '}
-                        {sug.suggestedFatPerKg} g/kg
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 5. Sincronização unificada */}
           <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 text-xs cursor-pointer select-none">
             <input
               type="checkbox"
