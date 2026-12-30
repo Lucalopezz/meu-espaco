@@ -5,6 +5,7 @@ import {
   applyVolumeLayersToPlan,
   classifyVolumeStatus,
   computePlanVolume,
+  resolvePreservedSessionExerciseIds,
 } from '../../utils/workoutVolume.js';
 
 const MUSCLES: MuscleGroup[] = [
@@ -249,5 +250,22 @@ describe('Unit — utils/workoutVolume', () => {
     assert.equal(vol.totalDirectSets, 6);
     assert.equal(vol.byMuscle.find((m) => m.muscleGroupId === 'peito')!.directSets, 6);
     assert.equal(vol.byMuscle.find((m) => m.muscleGroupId === 'triceps')!.secondarySets, 3);
+  });
+
+  it('preserves session exercise IDs when editing a session without explicit IDs and falls back to exerciseId in add_sets', () => {
+    const plan = buildSamplePlan();
+    const preserved = resolvePreservedSessionExerciseIds(plan.sessions[0].exercises, [
+      { exerciseId: 'ex_bench', sets: 4, repRange: '6-10' },
+      { exerciseId: 'ex_face_pull', sets: 2, repRange: '12-15' },
+    ]);
+    assert.equal(preserved[0], 'wse_1');
+    assert.ok(preserved[1].startsWith('wse_'));
+
+    // Mesmo que sessionExerciseId tenha ficado desatualizado, fallback por exerciseId aplica o ajuste
+    plan.layers[0].items[1].sessionExerciseId = 'wse_antigo_inexistente';
+    plan.layers[0].items[1].exerciseId = 'ex_bench';
+    const applied = applyVolumeLayersToPlan(plan, 'wpl_2');
+    const bench = applied.sessions[0].exercises.find((e) => e.exerciseId === 'ex_bench')!;
+    assert.equal(bench.sets, 4);
   });
 });

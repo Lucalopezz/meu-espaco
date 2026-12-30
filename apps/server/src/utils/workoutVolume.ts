@@ -8,12 +8,50 @@ import {
   type MuscleVolumeEntry,
   type PlanVolumeSummary,
   type SessionVolumeSummary,
+  type UpsertSessionExerciseInput,
   type UpsertWorkoutSetBlockInput,
   type WorkoutPlan,
   type WorkoutSession,
+  type WorkoutSessionExercise,
   type WorkoutSetBlock,
 } from '@meu-espaco/shared';
-import { round2 } from '../http/utils.js';
+import { makeId, round2 } from '../http/utils.js';
+
+/**
+ * Preserva os IDs (`wse_...`) dos exercícios existentes ao atualizar uma sessão de treino,
+ * pareando primeiro por `id` explícito e depois por `exerciseId` na ordem em que aparecem.
+ * Isso impede que ajustes `+ Séries` em camadas de volume percam o vínculo ao editar a sessão.
+ */
+export function resolvePreservedSessionExerciseIds(
+  existingExercises: WorkoutSessionExercise[],
+  incomingExercises: UpsertSessionExerciseInput[]
+): string[] {
+  const existingIds = new Set(existingExercises.map((e) => e.id));
+  const usedIds = new Set<string>();
+
+  // 1ª passada: reserva IDs explicitamente informados que ainda pertencem à sessão.
+  const resolved: Array<string | null> = incomingExercises.map((e) => {
+    if (e.id && existingIds.has(e.id) && !usedIds.has(e.id)) {
+      usedIds.add(e.id);
+      return e.id;
+    }
+    return null;
+  });
+
+  // 2ª passada: para itens sem ID (ex.: payload via API/script), reaproveita o próximo ID livre do mesmo exerciseId.
+  return incomingExercises.map((e, idx) => {
+    const direct = resolved[idx];
+    if (direct) return direct;
+    const reusable = existingExercises.find(
+      (orig) => orig.exerciseId === e.exerciseId && !usedIds.has(orig.id)
+    );
+    if (reusable) {
+      usedIds.add(reusable.id);
+      return reusable.id;
+    }
+    return e.id || makeId('wse');
+  });
+}
 
 /**
  * Faz o parse seguro da coluna `set_blocks_json` do SQLite, retornando o fallback
@@ -160,8 +198,14 @@ export function applyVolumeLayersToPlan(
       const session = sessionMap.get(item.sessionId);
       if (!session) continue;
 
-      if (item.action === 'add_sets' && item.sessionExerciseId) {
-        const targetEx = session.exercises.find((e) => e.id === item.sessionExerciseId);
+      if (item.action === 'add_sets' && (item.sessionExerciseId || item.exerciseId)) {
+        const targetEx =
+          (item.sessionExerciseId
+            ? session.exercises.find((e) => e.id === item.sessionExerciseId)
+            : undefined) ??
+          (item.exerciseId
+            ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
+            : undefined);
         if (targetEx) {
           const blocks = resolveExerciseSetBlocks(targetEx).map((b) => ({ ...b }));
           const workIdx = blocks.findIndex((b) => b.type === 'work_set');

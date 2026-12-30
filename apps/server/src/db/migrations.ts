@@ -454,6 +454,20 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE workout_layer_items ADD COLUMN set_blocks_json TEXT;
     `,
   },
+  {
+    version: 11,
+    name: '011_backfill_layer_item_exercise_id',
+    sql: `
+      -- Issue #20: Preenche exercise_id nos ajustes add_sets existentes para preservar o nome
+      -- e permitir reconciliação automática caso os exercícios da sessão sejam editados.
+      UPDATE workout_layer_items
+      SET exercise_id = COALESCE(
+        (SELECT wse.exercise_id FROM workout_session_exercises wse WHERE wse.id = workout_layer_items.session_exercise_id),
+        (SELECT prev.exercise_id FROM workout_layer_items prev WHERE prev.id = workout_layer_items.session_exercise_id AND prev.action = 'add_exercise')
+      )
+      WHERE action = 'add_sets' AND exercise_id IS NULL AND session_exercise_id IS NOT NULL;
+    `,
+  },
 ];
 
 /**

@@ -4,6 +4,7 @@ import {
   buildEffectiveSessionsForPlan,
   computePlanVolumeFromSessions,
   previewSessionWithDraftItems,
+  resolveLayerTargetExercise,
 } from '../../lib/workoutLayers';
 
 const MUSCLES: MuscleGroup[] = [
@@ -161,5 +162,50 @@ describe('Unit (web) — lib/workoutLayers', () => {
     expect(preview[0].name).toBe('Face Pull');
     expect(preview[0].sets).toBe(3);
     expect(preview[0].setsDeltaInCurrentLayer).toBe(1);
+  });
+
+  it('resolves add_sets target exercise by sessionExerciseId, falls back to exerciseId, and flags orphaned items', () => {
+    const prev = buildEffectiveSessionsForPlan(SAMPLE_PLAN, null)[0];
+    const exMap = new Map<string, Exercise>([
+      [EX_BENCH.id, EX_BENCH],
+      [EX_FACE_PULL.id, EX_FACE_PULL],
+    ]);
+
+    // Match direto por sessionExerciseId
+    const direct = resolveLayerTargetExercise(
+      prev,
+      { sessionExerciseId: 'wse_1', exerciseId: null },
+      exMap
+    );
+    expect(direct.isOrphaned).toBe(false);
+    expect(direct.exerciseName).toBe('Supino Reto');
+
+    // Fallback por exerciseId quando sessionExerciseId ficou antigo
+    const fallback = resolveLayerTargetExercise(
+      prev,
+      { sessionExerciseId: 'wse_stale', exerciseId: 'ex_bench' },
+      exMap
+    );
+    expect(fallback.isOrphaned).toBe(false);
+    expect(fallback.exerciseName).toBe('Supino Reto');
+    expect(fallback.targetExercise?.id).toBe('wse_1');
+
+    // Órfão com exerciseId ainda no catálogo (exercício removido da sessão)
+    const removed = resolveLayerTargetExercise(
+      prev,
+      { sessionExerciseId: 'wse_gone', exerciseId: 'ex_face_pull' },
+      exMap
+    );
+    expect(removed.isOrphaned).toBe(true);
+    expect(removed.exerciseName).toBe('Face Pull');
+
+    // Órfão legado sem exerciseId
+    const legacyOrphan = resolveLayerTargetExercise(
+      prev,
+      { sessionExerciseId: 'wse_gone', exerciseId: null },
+      exMap
+    );
+    expect(legacyOrphan.isOrphaned).toBe(true);
+    expect(legacyOrphan.exerciseName).toBeNull();
   });
 });

@@ -29,6 +29,7 @@ export interface EffectiveWorkoutSession extends Omit<WorkoutSession, 'exercises
 
 export interface PreviewSessionExercise {
   key: string;
+  exerciseId: string;
   name: string;
   sets: number;
   effectiveSets: number;
@@ -37,6 +38,52 @@ export interface PreviewSessionExercise {
   fromCurrentLayer: boolean;
   setsDeltaInCurrentLayer: number;
   originLayerName: string | null;
+}
+
+export interface ResolvedLayerTargetExercise {
+  targetExercise: EffectiveSessionExercise | null;
+  exerciseName: string | null;
+  isOrphaned: boolean;
+}
+
+/**
+ * Resolve o exercício alvo de um ajuste `+ Séries` (`add_sets`) a partir da sessão
+ * acumulada da camada anterior, usando `sessionExerciseId` com fallback para `exerciseId`
+ * na sessão e no catálogo para evitar que o resumo exiba rótulos genéricos.
+ */
+export function resolveLayerTargetExercise(
+  previousSession: EffectiveWorkoutSession | undefined,
+  item: Pick<UpsertWorkoutLayerItemInput, 'sessionExerciseId' | 'exerciseId'>,
+  exerciseMap: Map<string, Exercise>
+): ResolvedLayerTargetExercise {
+  const bySessionExerciseId =
+    item.sessionExerciseId && previousSession
+      ? (previousSession.exercises.find((e) => e.id === item.sessionExerciseId) ?? null)
+      : null;
+  const byExerciseId =
+    !bySessionExerciseId && item.exerciseId && previousSession
+      ? (previousSession.exercises.find((e) => e.exerciseId === item.exerciseId) ?? null)
+      : null;
+  const targetExercise = bySessionExerciseId ?? byExerciseId;
+
+  if (targetExercise) {
+    const resolvedName =
+      targetExercise.exercise?.name ??
+      exerciseMap.get(targetExercise.exerciseId)?.name ??
+      targetExercise.exerciseId;
+    return {
+      targetExercise,
+      exerciseName: resolvedName,
+      isOrphaned: false,
+    };
+  }
+
+  const catalogName = item.exerciseId ? (exerciseMap.get(item.exerciseId)?.name ?? null) : null;
+  return {
+    targetExercise: null,
+    exerciseName: catalogName,
+    isOrphaned: true,
+  };
 }
 
 /**
@@ -117,8 +164,14 @@ export function buildEffectiveSessionsForPlan(
       const session = sessionMap.get(item.sessionId);
       if (!session) continue;
 
-      if (item.action === 'add_sets' && item.sessionExerciseId) {
-        const target = session.exercises.find((e) => e.id === item.sessionExerciseId);
+      if (item.action === 'add_sets' && (item.sessionExerciseId || item.exerciseId)) {
+        const target =
+          (item.sessionExerciseId
+            ? session.exercises.find((e) => e.id === item.sessionExerciseId)
+            : undefined) ??
+          (item.exerciseId
+            ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
+            : undefined);
         if (target) {
           const blocks = resolveExerciseSetBlocks(target).map((b) => ({ ...b }));
           const workIdx = blocks.findIndex((b) => b.type === 'work_set');
@@ -197,7 +250,8 @@ export function previewSessionWithDraftItems(
     const blocks = resolveExerciseSetBlocks(e).map((b) => ({ ...b }));
     return {
       key: e.id,
-      name: e.exercise?.name ?? e.exerciseId,
+      exerciseId: e.exerciseId,
+      name: e.exercise?.name ?? exerciseMap.get(e.exerciseId)?.name ?? e.exerciseId,
       sets: e.sets,
       effectiveSets: e.effectiveSets,
       repRange: e.repRange,
@@ -211,8 +265,14 @@ export function previewSessionWithDraftItems(
   const sessionDrafts = draftItems.filter((i) => i.sessionId === previousSession.id);
   for (let idx = 0; idx < sessionDrafts.length; idx++) {
     const item = sessionDrafts[idx];
-    if (item.action === 'add_sets' && item.sessionExerciseId) {
-      const target = list.find((e) => e.key === item.sessionExerciseId);
+    if (item.action === 'add_sets' && (item.sessionExerciseId || item.exerciseId)) {
+      const target =
+        (item.sessionExerciseId
+          ? list.find((e) => e.key === item.sessionExerciseId)
+          : undefined) ??
+        (item.exerciseId
+          ? list.find((e) => e.exerciseId === item.exerciseId)
+          : undefined);
       if (target) {
         const delta = item.setsDelta ?? 1;
         const workIdx = target.setBlocks.findIndex((b) => b.type === 'work_set');
@@ -236,6 +296,7 @@ export function previewSessionWithDraftItems(
       });
       const entry: PreviewSessionExercise = {
         key: item.id || `draft_${idx}`,
+        exerciseId: item.exerciseId,
         name: ex?.name ?? item.exerciseId,
         sets: rawSets,
         effectiveSets: effSets,
