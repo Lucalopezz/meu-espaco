@@ -141,7 +141,7 @@ export function ProfileMenu({
                 </span>
               </span>
               <span className="block text-xs text-[var(--text-secondary)]">
-                Artigos de treino, divisões, dieta, nutrient timing e referências
+                Artigos de treino, divisões, dieta, nutrient timing e tutoriais do app
               </span>
             </span>
           </button>

@@ -1,4 +1,4 @@
-export const KNOWLEDGE_ARTICLE_COUNT = 10;
+export const KNOWLEDGE_ARTICLE_COUNT = 12;
 
 export type KnowledgeCategoryId =
   | 'principios'
@@ -6,7 +6,7 @@ export type KnowledgeCategoryId =
   | 'tecnicas'
   | 'nutricao'
   | 'recuperacao'
-  | 'referencias';
+  | 'tutoriais';
 
 export type KnowledgeChartId =
   | 'rir-recruitment'
@@ -54,6 +54,12 @@ export type KnowledgeBlock =
       chartId: KnowledgeChartId;
       title: string;
       subtitle: string;
+    }
+  | {
+      type: 'image';
+      src: string;
+      alt: string;
+      caption?: string;
     }
   | {
       type: 'example_cards';
