@@ -15,6 +15,7 @@ COPY packages/shared/src ./packages/shared/src
 COPY apps/server/src ./apps/server/src
 COPY apps/server/data ./apps/server/data
 COPY apps/web/index.html ./apps/web/
+COPY apps/web/public ./apps/web/public
 COPY apps/web/src ./apps/web/src
 
 RUN pnpm build

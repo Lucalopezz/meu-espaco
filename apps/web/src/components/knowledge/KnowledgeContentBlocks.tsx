@@ -107,6 +107,27 @@ export function KnowledgeContentBlocks({ blocks }: KnowledgeContentBlocksProps) 
           );
         }
 
+        if (block.type === 'image') {
+          return (
+            <figure
+              key={idx}
+              className="my-5 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)] shadow-xs"
+            >
+              <img
+                src={block.src}
+                alt={block.alt}
+                loading="lazy"
+                className="w-full h-auto block"
+              />
+              {block.caption && (
+                <figcaption className="border-t border-[var(--border)] bg-[var(--bg-subtle)]/60 px-4 py-2.5 text-xs text-[var(--text-secondary)]">
+                  {block.caption}
+                </figcaption>
+              )}
+            </figure>
+          );
+        }
+
         if (block.type === 'table') {
           return (
             <div
