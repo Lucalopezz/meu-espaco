@@ -1,5 +1,6 @@
 import type { PlanVolumeSummary, WorkoutVolumeLayer } from '@meu-espaco/shared';
-import { CheckCircle2, Layers, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, Layers, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
 import type { WorkoutPlanWithVolume } from '../../lib/api';
 
 export interface WorkoutVolumeLayersBarProps {
@@ -10,13 +11,14 @@ export interface WorkoutVolumeLayersBarProps {
   isPreviewingOtherLayer: boolean;
   onSelectLayer: (layerId: string | null) => void;
   onEditLayer: (layer: WorkoutVolumeLayer) => void;
+  onDeleteLayer: (layer: WorkoutVolumeLayer) => void;
   onCreateLayer: () => void;
 }
 
 /**
- * Barra de pré-visualização e edição das camadas de escalabilidade de volume dentro
- * de um mesmo plano. Clicar em uma camada apenas pré-visualiza o volume e as sessões
- * sem alterar o treino ativo até o usuário acionar "Marcar como ativo".
+ * Barra de pré-visualização, edição e exclusão das camadas de escalabilidade de volume
+ * dentro de um mesmo plano. Clicar em uma camada apenas pré-visualiza o volume e as
+ * sessões sem alterar o treino ativo até o usuário acionar "Marcar como ativo".
  */
 export function WorkoutVolumeLayersBar({
   plan,
@@ -26,8 +28,10 @@ export function WorkoutVolumeLayersBar({
   isPreviewingOtherLayer,
   onSelectLayer,
   onEditLayer,
+  onDeleteLayer,
   onCreateLayer,
 }: WorkoutVolumeLayersBarProps) {
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const deltaVsBase =
     Math.round((viewedVolume.totalDirectSets - plan.baseVolume.totalDirectSets) * 100) / 100;
   const isBasePersistedActive = plan.active && plan.activeLayerId === null;
@@ -83,11 +87,15 @@ export function WorkoutVolumeLayersBar({
           {plan.layers.map((layer) => {
             const isViewed = viewedLayerId === layer.id;
             const isPersistedActive = plan.active && plan.activeLayerId === layer.id;
+            const isConfirming = confirmingDeleteId === layer.id;
             return (
               <div key={layer.id} className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => onSelectLayer(layer.id)}
+                  onClick={() => {
+                    setConfirmingDeleteId(null);
+                    onSelectLayer(layer.id);
+                  }}
                   className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
                     isViewed
                       ? 'border-[var(--primary)] bg-[var(--primary)] text-white shadow-2xs'
@@ -110,12 +118,49 @@ export function WorkoutVolumeLayersBar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onEditLayer(layer)}
+                  onClick={() => {
+                    setConfirmingDeleteId(null);
+                    onEditLayer(layer);
+                  }}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] cursor-pointer"
                   title={`Editar ${layer.name}`}
+                  aria-label={`Editar ${layer.name}`}
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
+                {isConfirming ? (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--danger)]/50 bg-[var(--danger-soft)] px-1.5 py-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingDeleteId(null);
+                        onDeleteLayer(layer);
+                      }}
+                      className="px-1.5 py-1 text-[11px] font-bold text-[var(--danger)] hover:underline cursor-pointer"
+                    >
+                      Confirmar exclusão
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDeleteId(null)}
+                      title="Cancelar exclusão"
+                      aria-label="Cancelar exclusão"
+                      className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg)] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDeleteId(layer.id)}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)] hover:border-[var(--danger)]/50 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+                    title={`Excluir ${layer.name}`}
+                    aria-label={`Excluir ${layer.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             );
           })}

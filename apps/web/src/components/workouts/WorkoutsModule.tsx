@@ -264,6 +264,7 @@ export function WorkoutsModule({ syncTick }: WorkoutsModuleProps) {
                       isPreviewingOtherLayer={vm.isPreviewingOtherLayer}
                       onSelectLayer={vm.selectViewedLayer}
                       onEditLayer={(layer) => vm.setLayerModal({ open: true, layer })}
+                      onDeleteLayer={(layer) => void vm.handleDeleteLayer(layer.id)}
                       onCreateLayer={() => vm.setLayerModal({ open: true, layer: null })}
                     />
 
