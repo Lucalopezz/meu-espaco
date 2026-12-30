@@ -185,3 +185,21 @@ Permite configurar técnicas de intensidade (`Work-set` como padrão, `Top Set`,
    - Exercícios novos entram por padrão como 1 bloco `Work-set (1.0×)`; no modal de sessão é possível trocar a técnica, ajustar o fator `Equiv. ×` e adicionar blocos extras no mesmo exercício (`+ Tipo`); os cartões de sessão e a prévia de camadas exibem selos claros por técnica e a equivalência `= Xs`.
 5. [apps/server/src/__tests__/api.test.ts](../apps/server/src/__tests__/api.test.ts)
    - Testa criação padrão (`work_set`), combinação de blocos no mesmo exercício (`1× Work-set + 1× Muscle Round`, `Top Set + Back-off`), override de fator (`Drop-Set 2.0×`), cálculo ponderado de volume, duplicação e saída Markdown da API de IA.
+
+---
+
+## 8. Evolução de Camadas de Volume, Modularização do `shared` e SOLID no Backend (PRs #21, #23, #24 e #26)
+
+1. **Camadas de volume — identificação real de exercícios, delta negativo e blocos customizados (Issues #20 e #22)**
+   - [apps/server/src/db/migrations.ts](../apps/server/src/db/migrations.ts) (`011_backfill_layer_item_exercise_id`): persiste `exercise_id` em itens `add_sets` para manter o vínculo real do exercício e preserva IDs `wse_...` ao editar sessões.
+   - Suporte a `setsDelta` negativo (`-N`) e sobrescrita de `setBlocks` diretamente na camada (ex.: converter `2× Work-set` em `1× Work-set + 1× Rest-Pause`), além de alerta visual com re-vínculo inline e botão **Remover órfãos**.
+2. **Modularização de contratos em `packages/shared` (PR #24)**
+   - `packages/shared/src/workouts/` quebrado em `setTypes.ts`, `exercises.ts`, `plans.ts`, `layers.ts`, `inputs.ts` e barrel `index.ts`.
+   - `packages/shared/src/diet/` quebrado em `foods.ts`, `goals.ts`, `meals.ts`, `templates.ts` e barrel `index.ts`.
+3. **Decomposição SOLID dos repositórios no backend (Issue #25 / PR #26)**
+   - [apps/server/src/repositories/calendar/](../apps/server/src/repositories/calendar/): sub-repositórios por agregado (`calendarRoutinesRepo.ts`, `calendarBlocksRepo.ts`, `calendarTasksRepo.ts`, `calendarWeekSettingsRepo.ts`) coordenados por `index.ts`.
+   - [apps/server/src/repositories/diet/](../apps/server/src/repositories/diet/): `dietFoodsRepo.ts`, `dietRecipesRepo.ts`, `dietGoalsRepo.ts`, `dietFoldersRepo.ts`, `dietTemplatesRepo.ts`, `dietRevisionsRepo.ts` + contrato enxuto `NutritionGoalsStore` (ISP) injetado no `ProfileService`.
+   - [apps/server/src/repositories/workouts/](../apps/server/src/repositories/workouts/): `workoutCatalogRepo.ts`, `workoutFoldersRepo.ts`, `workoutPlansRepo.ts`, `workoutSessionsRepo.ts`, `workoutLayersRepo.ts`.
+4. **Vitrine visual e documentação atualizada**
+   - [README.md](../README.md) renovado com screenshots em alta resolução (`docs/screenshots/showcase/`) gerados exclusivamente com dados fictícios (desktop e mobile), cobrindo Calendário, Treinos, Dieta, Peso, Perfil Mifflin-St Jeor e experiência mobile-first.
+   - [AGENTS.md](../AGENTS.md) e [docs/ROADMAP.md](ROADMAP.md) sincronizados com a arquitetura modular atual.
