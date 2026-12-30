@@ -5,6 +5,7 @@ import { AuthController } from './controllers/authController.js';
 import { CalendarController } from './controllers/calendarController.js';
 import { DietController } from './controllers/dietController.js';
 import { IntegrationController } from './controllers/integrationController.js';
+import { NotesController } from './controllers/notesController.js';
 import { ProfileController } from './controllers/profileController.js';
 import { WorkoutsController } from './controllers/workoutsController.js';
 import { initDatabase, type DatabaseContext } from './db/index.js';
@@ -16,6 +17,7 @@ import { AuthRepository } from './repositories/authRepo.js';
 import { CalendarRepository } from './repositories/calendar/index.js';
 import { DietRepository } from './repositories/diet/index.js';
 import { IntegrationRepository } from './repositories/integrationRepo.js';
+import { NotesRepository } from './repositories/notesRepo.js';
 import { ProfileRepository } from './repositories/profileRepo.js';
 import { WorkoutsRepository } from './repositories/workouts/index.js';
 import { registerAiRoutes } from './routes/aiRoutes.js';
@@ -23,6 +25,7 @@ import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerCalendarRoutes } from './routes/calendarRoutes.js';
 import { registerDietRoutes } from './routes/dietRoutes.js';
 import { registerIntegrationRoutes } from './routes/integrationRoutes.js';
+import { registerNotesRoutes } from './routes/notesRoutes.js';
 import { registerProfileRoutes } from './routes/profileRoutes.js';
 import { registerWorkoutsRoutes } from './routes/workoutsRoutes.js';
 import { AiService } from './services/aiService.js';
@@ -30,6 +33,7 @@ import { AuthService } from './services/authService.js';
 import { CalendarService } from './services/calendarService.js';
 import { DietService } from './services/dietService.js';
 import { IntegrationService } from './services/integrationService.js';
+import { NotesService } from './services/notesService.js';
 import { ProfileService } from './services/profileService.js';
 import { WorkoutsService } from './services/workoutsService.js';
 import { isPublicApiRoute } from './utils/authPolicy.js';
@@ -47,7 +51,7 @@ export function createApp(config: AppConfig): AppInstance {
   const sse = new SseHub();
 
   const onWrite = (
-    module: 'calendar' | 'workouts' | 'diet' | 'integration',
+    module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes',
     source: string
   ): void => {
     dbCtx.backup.maybeBackup();
@@ -64,6 +68,7 @@ export function createApp(config: AppConfig): AppInstance {
   const workoutsRepo = new WorkoutsRepository(dbCtx.db);
   const dietRepo = new DietRepository(dbCtx.db);
   const integrationRepo = new IntegrationRepository(dbCtx.db);
+  const notesRepo = new NotesRepository(dbCtx.db);
   const profileRepo = new ProfileRepository(dbCtx.db);
 
   const authService = new AuthService(authRepo, {
@@ -74,6 +79,7 @@ export function createApp(config: AppConfig): AppInstance {
   const calendarService = new CalendarService(calendarRepo);
   const workoutsService = new WorkoutsService(workoutsRepo);
   const dietService = new DietService(dietRepo);
+  const notesService = new NotesService(notesRepo);
   const profileService = new ProfileService(profileRepo, dietRepo.meta);
   const integrationService = new IntegrationService(
     integrationRepo,
@@ -94,6 +100,7 @@ export function createApp(config: AppConfig): AppInstance {
   const workoutsCtrl = new WorkoutsController(workoutsService, onWrite);
   const dietCtrl = new DietController(dietService, onWrite);
   const integrationCtrl = new IntegrationController(integrationService, onWrite);
+  const notesCtrl = new NotesController(notesService, (source) => onWrite('notes', source));
   const profileCtrl = new ProfileController(profileService, onWrite);
   const aiCtrl = new AiController(aiService, config.aiReadToken);
 
@@ -126,6 +133,7 @@ export function createApp(config: AppConfig): AppInstance {
   registerWorkoutsRoutes(router, workoutsCtrl);
   registerDietRoutes(router, dietCtrl);
   registerIntegrationRoutes(router, integrationCtrl);
+  registerNotesRoutes(router, notesCtrl);
   registerProfileRoutes(router, profileCtrl);
   registerAiRoutes(router, aiCtrl);
 
