@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type { AppConfig } from './config.js';
 import { AiController } from './controllers/aiController.js';
+import { AuthController } from './controllers/authController.js';
 import { CalendarController } from './controllers/calendarController.js';
 import { DietController } from './controllers/dietController.js';
 import { IntegrationController } from './controllers/integrationController.js';
@@ -11,23 +12,27 @@ import { HttpError } from './http/errors.js';
 import { Router } from './http/router.js';
 import { SseHub } from './http/sse.js';
 import { sendJson, sendNoContent, serveStaticSpa } from './http/utils.js';
+import { AuthRepository } from './repositories/authRepo.js';
 import { CalendarRepository } from './repositories/calendar/index.js';
 import { DietRepository } from './repositories/diet/index.js';
 import { IntegrationRepository } from './repositories/integrationRepo.js';
 import { ProfileRepository } from './repositories/profileRepo.js';
 import { WorkoutsRepository } from './repositories/workouts/index.js';
 import { registerAiRoutes } from './routes/aiRoutes.js';
+import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerCalendarRoutes } from './routes/calendarRoutes.js';
 import { registerDietRoutes } from './routes/dietRoutes.js';
 import { registerIntegrationRoutes } from './routes/integrationRoutes.js';
 import { registerProfileRoutes } from './routes/profileRoutes.js';
 import { registerWorkoutsRoutes } from './routes/workoutsRoutes.js';
 import { AiService } from './services/aiService.js';
+import { AuthService } from './services/authService.js';
 import { CalendarService } from './services/calendarService.js';
 import { DietService } from './services/dietService.js';
 import { IntegrationService } from './services/integrationService.js';
 import { ProfileService } from './services/profileService.js';
 import { WorkoutsService } from './services/workoutsService.js';
+import { isPublicApiRoute } from './utils/authPolicy.js';
 import { resolveAppVersionInfo } from './utils/version.js';
 
 export interface AppInstance {
@@ -54,12 +59,18 @@ export function createApp(config: AppConfig): AppInstance {
   };
 
   // Wire repositories -> services -> controllers
+  const authRepo = new AuthRepository(dbCtx.db);
   const calendarRepo = new CalendarRepository(dbCtx.db);
   const workoutsRepo = new WorkoutsRepository(dbCtx.db);
   const dietRepo = new DietRepository(dbCtx.db);
   const integrationRepo = new IntegrationRepository(dbCtx.db);
   const profileRepo = new ProfileRepository(dbCtx.db);
 
+  const authService = new AuthService(authRepo, {
+    secret: config.authSecret,
+    accessTtlSeconds: config.authAccessTtlSeconds,
+    refreshTtlSeconds: config.authRefreshTtlSeconds,
+  });
   const calendarService = new CalendarService(calendarRepo);
   const workoutsService = new WorkoutsService(workoutsRepo);
   const dietService = new DietService(dietRepo);
@@ -78,6 +89,7 @@ export function createApp(config: AppConfig): AppInstance {
     profileService
   );
 
+  const authCtrl = new AuthController(authService);
   const calendarCtrl = new CalendarController(calendarService, onWrite);
   const workoutsCtrl = new WorkoutsController(workoutsService, onWrite);
   const dietCtrl = new DietController(dietService, onWrite);
@@ -109,6 +121,7 @@ export function createApp(config: AppConfig): AppInstance {
     sse.attach(req, res);
   });
 
+  registerAuthRoutes(router, authCtrl);
   registerCalendarRoutes(router, calendarCtrl);
   registerWorkoutsRoutes(router, workoutsCtrl);
   registerDietRoutes(router, dietCtrl);
@@ -126,6 +139,9 @@ export function createApp(config: AppConfig): AppInstance {
       }
 
       if (url.pathname.startsWith('/api/')) {
+        if (!isPublicApiRoute(req.method || 'GET', url.pathname)) {
+          authCtrl.requireAuthenticated(req);
+        }
         const matched = await router.dispatch(req, res, url);
         if (!matched) {
           sendJson(res, 404, { error: `Endpoint não encontrado: ${req.method} ${url.pathname}` });

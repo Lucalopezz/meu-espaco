@@ -1,11 +1,15 @@
-import { CalendarDays, Dumbbell, Moon, Sparkles, Sun, Utensils } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { ONBOARDING_TOUR_ARTICLE_SLUG } from '@meu-espaco/shared';
+import { CalendarDays, Dumbbell, Loader2, Moon, Sparkles, Sun, Utensils } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { WelcomeTourBanner } from './components/auth/WelcomeTourBanner';
 import { CalendarModule } from './components/calendar/CalendarModule';
 import { ProfileMenu } from './components/profile/ProfileMenu';
 import { ProfileModal } from './components/profile/ProfileModal';
 import { WeightModal } from './components/profile/WeightModal';
 import { AiShareModal } from './components/ui/AiShareModal';
 import { useToast } from './components/ui/Toast';
+import { useAuth } from './hooks/useAuth';
 import { systemApi, useLiveSync, type LiveSyncEvent } from './lib/api';
 
 const WorkoutsModule = lazy(() =>
@@ -42,9 +46,12 @@ const NAV_ITEMS = [
 
 export function App() {
   const { toast } = useToast();
+  const auth = useAuth();
   const initialRoute = parseInitialHash();
   const [activeTab, setActiveTab] = useState<MainTab>(initialRoute.tab);
   const [knowledgeSlug, setKnowledgeSlug] = useState<string | null>(initialRoute.slug);
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
+  const onboardingRedirectedRef = useRef(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('meu_espaco_theme') || localStorage.getItem('rotinas_theme');
@@ -117,7 +124,56 @@ export function App() {
     [toast]
   );
 
-  const isOnline = useLiveSync(handleSyncEvent);
+  useEffect(() => {
+    if (auth.mode === 'authenticated' && auth.needsOnboarding && !onboardingRedirectedRef.current) {
+      onboardingRedirectedRef.current = true;
+      setActiveTab('knowledge');
+      setKnowledgeSlug(ONBOARDING_TOUR_ARTICLE_SLUG);
+      setShowWelcomeBanner(true);
+      window.history.replaceState(null, '', `#knowledge/${ONBOARDING_TOUR_ARTICLE_SLUG}`);
+      void auth.completeOnboarding();
+    }
+    if (auth.mode !== 'authenticated') {
+      onboardingRedirectedRef.current = false;
+      setShowWelcomeBanner(false);
+    }
+  }, [auth.mode, auth.needsOnboarding, auth.completeOnboarding]);
+
+  const handleLogout = useCallback(async () => {
+    await auth.logout();
+    toast('Sessão encerrada com segurança');
+  }, [auth.logout, toast]);
+
+  const isOnline = useLiveSync(handleSyncEvent, auth.mode === 'authenticated');
+
+  if (auth.mode === 'loading') {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-[var(--bg)] text-[var(--text)]">
+        <Loader2 className="h-7 w-7 animate-spin text-[var(--primary)]" />
+        <p className="text-sm font-medium text-[var(--text-secondary)]">
+          Carregando Meu Espaço...
+        </p>
+      </div>
+    );
+  }
+
+  if (auth.mode === 'setup' || auth.mode === 'login') {
+    return (
+      <AuthScreen
+        mode={auth.mode}
+        theme={theme}
+        appVersion={appVersion}
+        submitting={auth.submitting}
+        error={auth.error}
+        accessTtlDays={auth.accessTtlDays}
+        refreshTtlDays={auth.refreshTtlDays}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onSetup={auth.setupAccount}
+        onLogin={auth.login}
+        onClearError={auth.clearError}
+      />
+    );
+  }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
@@ -194,6 +250,8 @@ export function App() {
               window.history.replaceState(null, '', '#knowledge');
             }}
             knowledgeActive={activeTab === 'knowledge'}
+            user={auth.user}
+            onLogout={handleLogout}
           />
           <button
             type="button"
@@ -235,6 +293,19 @@ export function App() {
             <KnowledgeModule
               initialSlug={knowledgeSlug}
               onSlugChange={handleKnowledgeSlugChange}
+              topBanner={
+                showWelcomeBanner && auth.user ? (
+                  <WelcomeTourBanner
+                    userName={auth.user.name}
+                    onGoToCalendar={() => {
+                      setShowWelcomeBanner(false);
+                      handleTabChange('calendar');
+                    }}
+                    onOpenProfile={() => setProfileOpen(true)}
+                    onDismiss={() => setShowWelcomeBanner(false)}
+                  />
+                ) : undefined
+              }
             />
           )}
         </Suspense>

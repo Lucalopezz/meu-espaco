@@ -15,6 +15,9 @@ services:
       DATA_DIR: "/app/data"
       TZ: "${TZ:-America/Sao_Paulo}"
       AI_READ_TOKEN: "${AI_READ_TOKEN:-}"
+      AUTH_SECRET: "${AUTH_SECRET:-}"
+      AUTH_ACCESS_TTL_SECONDS: "${AUTH_ACCESS_TTL_SECONDS:-604800}"
+      AUTH_REFRESH_TTL_SECONDS: "${AUTH_REFRESH_TTL_SECONDS:-15552000}"
       APP_VERSION: "${APP_VERSION:-}"
       GITHUB_REPO: "${GITHUB_REPO:-Lucalopezz/meu-espaco}"
     volumes:

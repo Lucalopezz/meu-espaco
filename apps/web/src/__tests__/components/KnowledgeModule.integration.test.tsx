@@ -6,13 +6,13 @@ import { ProfileMenu } from '../../components/profile/ProfileMenu';
 import { KNOWLEDGE_ARTICLES, KNOWLEDGE_ARTICLE_COUNT } from '../../data/knowledge';
 
 describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
-  it('renders all 12 articles, replaces Referências tab with Guias do App and searches without accents', async () => {
+  it('renders all 13 articles including system tour, replaces Referências tab with Guias do App and searches without accents', async () => {
     const user = userEvent.setup();
     render(<KnowledgeModule />);
 
-    expect(KNOWLEDGE_ARTICLES.length).toBe(12);
-    expect(KNOWLEDGE_ARTICLE_COUNT).toBe(12);
-    expect(screen.getByText(/Todos \(12\)/i)).toBeInTheDocument();
+    expect(KNOWLEDGE_ARTICLES.length).toBe(13);
+    expect(KNOWLEDGE_ARTICLE_COUNT).toBe(13);
+    expect(screen.getByText(/Todos \(13\)/i)).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Referências/i })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Guias do App/i })).toBeInTheDocument();
 
@@ -26,7 +26,7 @@ describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
     ).not.toBeInTheDocument();
 
     // Switch back to all and search for maingaining / sinergias
-    await user.click(screen.getByRole('tab', { name: /Todos \(12\)/i }));
+    await user.click(screen.getByRole('tab', { name: /Todos \(13\)/i }));
     const searchInput = screen.getByLabelText(/Buscar na biblioteca de teoria/i);
     await user.type(searchInput, 'maingaining');
 
@@ -77,7 +77,7 @@ describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
     expect(screen.getByText(/Referências e leituras recomendadas/i)).toBeInTheDocument();
   });
 
-  it('exposes Biblioteca & Teoria with 12 guias inside ProfileMenu', async () => {
+  it('exposes Biblioteca & Teoria with 13 guias inside ProfileMenu', async () => {
     const user = userEvent.setup();
     const onOpenKnowledge = vi.fn();
 
@@ -90,7 +90,7 @@ describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /Menu do perfil/i }));
-    expect(screen.getByText(/12 guias/i)).toBeInTheDocument();
+    expect(screen.getByText(/13 guias/i)).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /Biblioteca & Teoria/i }));
     expect(onOpenKnowledge).toHaveBeenCalledTimes(1);
   });

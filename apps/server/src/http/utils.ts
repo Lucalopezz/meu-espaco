@@ -22,17 +22,24 @@ export function round2(val: number): number {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 /**
- * Envia uma resposta HTTP em JSON UTF-8 sem cache e com cabeçalhos CORS.
+ * Envia uma resposta HTTP em JSON UTF-8 sem cache e com cabeçalhos CORS,
+ * permitindo cabeçalhos extras opcionais (como `Set-Cookie`).
  */
-export function sendJson(res: ServerResponse, status: number, data: unknown): void {
+export function sendJson(
+  res: ServerResponse,
+  status: number,
+  data: unknown,
+  extraHeaders?: Record<string, string | string[]>
+): void {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...CORS_HEADERS,
+    ...(extraHeaders ?? {}),
   });
   res.end(JSON.stringify(data));
 }

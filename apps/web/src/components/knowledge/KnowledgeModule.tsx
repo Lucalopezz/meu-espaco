@@ -1,5 +1,5 @@
 import { BookOpen, Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KNOWLEDGE_ARTICLES,
   KNOWLEDGE_CATEGORIES,
@@ -14,13 +14,18 @@ import { KnowledgeArticleReader } from './KnowledgeArticleReader';
 export interface KnowledgeModuleProps {
   initialSlug?: string | null;
   onSlugChange?: (slug: string | null) => void;
+  topBanner?: ReactNode;
 }
 
 /**
  * Página editorial da Biblioteca & Teoria de Treino e Nutrição, estruturada como um blog
  * com abas por tema, busca instantânea, cartões de artigos e leitor detalhado com gráficos.
  */
-export function KnowledgeModule({ initialSlug = null, onSlugChange }: KnowledgeModuleProps) {
+export function KnowledgeModule({
+  initialSlug = null,
+  onSlugChange,
+  topBanner,
+}: KnowledgeModuleProps) {
   const [selectedCategory, setSelectedCategory] = useState<KnowledgeCategoryId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSlug, setActiveSlug] = useState<string | null>(initialSlug);
@@ -73,6 +78,7 @@ export function KnowledgeModule({ initialSlug = null, onSlugChange }: KnowledgeM
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto bg-[var(--bg)]">
+      {topBanner}
       <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {activeArticle ? (
           <KnowledgeArticleReader

@@ -1,4 +1,4 @@
-export const KNOWLEDGE_ARTICLE_COUNT = 12;
+export const KNOWLEDGE_ARTICLE_COUNT = 13;
 
 export type KnowledgeCategoryId =
   | 'principios'

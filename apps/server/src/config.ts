@@ -20,6 +20,21 @@ export interface AppConfig {
   aiReadToken: string;
   appVersion: string;
   githubRepo: string;
+  authSecret: string;
+  authAccessTtlSeconds: number;
+  authRefreshTtlSeconds: number;
+}
+
+const DEFAULT_AUTH_ACCESS_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 dias
+const DEFAULT_AUTH_REFRESH_TTL_SECONDS = 180 * 24 * 60 * 60; // 180 dias
+
+/**
+ * Faz parse seguro de um inteiro positivo vindo de variável de ambiente,
+ * retornando o valor padrão quando ausente ou inválido.
+ */
+function parsePositiveIntEnv(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
 /**
@@ -42,5 +57,12 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     aiReadToken: overrides.aiReadToken ?? (process.env.AI_READ_TOKEN?.trim() || ''),
     appVersion: overrides.appVersion ?? (process.env.APP_VERSION?.trim() || ''),
     githubRepo: overrides.githubRepo ?? (process.env.GITHUB_REPO?.trim() || 'Lucalopezz/meu-espaco'),
+    authSecret: overrides.authSecret ?? (process.env.AUTH_SECRET?.trim() || ''),
+    authAccessTtlSeconds:
+      overrides.authAccessTtlSeconds ??
+      parsePositiveIntEnv(process.env.AUTH_ACCESS_TTL_SECONDS, DEFAULT_AUTH_ACCESS_TTL_SECONDS),
+    authRefreshTtlSeconds:
+      overrides.authRefreshTtlSeconds ??
+      parsePositiveIntEnv(process.env.AUTH_REFRESH_TTL_SECONDS, DEFAULT_AUTH_REFRESH_TTL_SECONDS),
   };
 }
