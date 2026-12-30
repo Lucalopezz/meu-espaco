@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Exercise, MuscleGroup, WorkoutPlan } from '@meu-espaco/shared';
 import {
+  applyDeltaToSetBlocks,
   applyVolumeLayersToPlan,
   classifyVolumeStatus,
   computePlanVolume,
@@ -267,5 +268,61 @@ describe('Unit — utils/workoutVolume', () => {
     const applied = applyVolumeLayersToPlan(plan, 'wpl_2');
     const bench = applied.sessions[0].exercises.find((e) => e.exerciseId === 'ex_bench')!;
     assert.equal(bench.sets, 4);
+  });
+
+  it('supports negative setsDelta (-1) and custom setBlocks override (2x Work-set -> 1x Work-set + 1x Rest-Pause) in layers (Issue #22)', () => {
+    // Remoção de séries via delta negativo
+    const reduced = applyDeltaToSetBlocks(
+      [{ type: 'work_set', sets: 2, repRange: '6-10', volumeFactor: 1 }],
+      -1
+    );
+    assert.equal(reduced.length, 1);
+    assert.equal(reduced[0].sets, 1);
+
+    // Substituição de blocos na camada: 2x Work-set (base) -> 1x Work-set + 1x Rest-Pause (2.0x) = 3s válidas
+    const plan = buildSamplePlan();
+    plan.sessions[0].exercises[0].sets = 2;
+    plan.sessions[0].exercises[0].setBlocks = [
+      { type: 'work_set', sets: 2, repRange: '6-10', volumeFactor: 1 },
+    ];
+    plan.layers = [
+      {
+        id: 'wpl_rp',
+        planId: 'wp_1',
+        name: 'Camada 2 — +Intensidade',
+        description: '',
+        sortOrder: 1,
+        items: [
+          {
+            id: 'wli_rp',
+            sessionId: 'ws_u1',
+            action: 'add_sets',
+            sessionExerciseId: 'wse_1',
+            exerciseId: 'ex_bench',
+            setsDelta: 0,
+            repRange: '1× Work-set + 1× Rest-Pause',
+            setBlocks: [
+              { type: 'work_set', sets: 1, repRange: '6-10', volumeFactor: 1 },
+              { type: 'rest_pause', sets: 1, repRange: '8+3+3 (15s)', volumeFactor: 2 },
+            ],
+            baseLoadKg: null,
+            restSeconds: 120,
+            notes: '',
+            insertPosition: null,
+            sortOrder: 0,
+          },
+        ],
+      },
+    ];
+
+    const applied = applyVolumeLayersToPlan(plan, 'wpl_rp');
+    const bench = applied.sessions[0].exercises[0];
+    assert.equal(bench.sets, 2);
+    assert.equal(bench.setBlocks.length, 2);
+    assert.equal(bench.setBlocks[1].type, 'rest_pause');
+
+    // 3 séries válidas por sessão × 2 sessões/sem = 6 séries diretas de Peito (vs 4 na base)
+    const vol = computePlanVolume(applied, MUSCLES);
+    assert.equal(vol.totalDirectSets, 6);
   });
 });
