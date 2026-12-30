@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Food } from '@meu-espaco/shared';
-import type { RawDietTemplateRow, RawRecipeRow } from '../../repositories/dietRepo.js';
+import type { RawDietTemplateRow, RawRecipeRow } from '../../repositories/diet/index.js';
 import { buildFtsPrefixQuery } from '../../utils/fts.js';
 import {
   addNutrients,
