@@ -3,43 +3,66 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { KnowledgeModule } from '../../components/knowledge/KnowledgeModule';
 import { ProfileMenu } from '../../components/profile/ProfileMenu';
-import { KNOWLEDGE_ARTICLES } from '../../data/knowledge';
+import { KNOWLEDGE_ARTICLES, KNOWLEDGE_ARTICLE_COUNT } from '../../data/knowledge';
 
 describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
-  it('renders all 10 articles, filters by category and searches without accents', async () => {
+  it('renders all 12 articles, replaces Referências tab with Guias do App and searches without accents', async () => {
     const user = userEvent.setup();
     render(<KnowledgeModule />);
 
-    expect(KNOWLEDGE_ARTICLES.length).toBe(10);
-    expect(screen.getByText(/Todos \(10\)/i)).toBeInTheDocument();
+    expect(KNOWLEDGE_ARTICLES.length).toBe(12);
+    expect(KNOWLEDGE_ARTICLE_COUNT).toBe(12);
+    expect(screen.getByText(/Todos \(12\)/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Referências/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Guias do App/i })).toBeInTheDocument();
 
-    // Filter by Nutrição & Timing tab
-    await user.click(screen.getByRole('tab', { name: /Nutrição & Timing/i }));
+    // Filter by Nutrição & Estratégias tab (3 articles: Cutting/Lean Bulk/Maingaining, Dieta/Cardápios, Nutrient Timing)
+    await user.click(screen.getByRole('tab', { name: /Nutrição & Estratégias/i }));
     expect(
-      screen.getByText(/Nutrient Timing na prática: pré, intra, pós-treino/i)
+      screen.getByText(/Cutting, Lean Bulking e Maingaining/i)
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/Tensão mecânica, intensidade real/i)
     ).not.toBeInTheDocument();
 
-    // Switch back to all and test accent-insensitive search
-    await user.click(screen.getByRole('tab', { name: /Todos \(10\)/i }));
+    // Switch back to all and search for maingaining / sinergias
+    await user.click(screen.getByRole('tab', { name: /Todos \(12\)/i }));
     const searchInput = screen.getByLabelText(/Buscar na biblioteca de teoria/i);
-    await user.type(searchInput, 'hypertrophy academy');
+    await user.type(searchInput, 'maingaining');
 
     expect(
-      screen.getByText(/Mapa de referências, criadores e cursos recomendados/i)
+      screen.getByText(/Cutting, Lean Bulking e Maingaining/i)
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/Recuperação, sono, cardio inteligente/i)
+      screen.queryByText(/Recuperação, fadiga do SNC/i)
     ).not.toBeInTheDocument();
   });
 
-  it('opens an article with SVG chart and references, then returns to the article list', async () => {
+  it('opens an app tutorial with embedded screenshots and returns to the index', async () => {
     const user = userEvent.setup();
     const onSlugChange = vi.fn();
 
     render(<KnowledgeModule onSlugChange={onSlugChange} />);
+
+    await user.click(screen.getByRole('tab', { name: /Guias do App/i }));
+    await user.click(
+      screen.getByRole('button', {
+        name: /Tutorial prático: como calcular TDEE/i,
+      })
+    );
+
+    expect(onSlugChange).toHaveBeenCalledWith('tutorial-tdee-peso-e-dieta-no-app');
+    const screenshot = screen.getByAltText(/Tela de Perfil corporal e gasto energético/i);
+    expect(screenshot).toHaveAttribute('src', '/guides/05-perfil-mifflin-st-jeor.png');
+
+    await user.click(screen.getByRole('button', { name: /Voltar aos artigos/i }));
+    expect(onSlugChange).toHaveBeenCalledWith(null);
+    expect(screen.getByText(/Base de conhecimento em treino e nutrição/i)).toBeInTheDocument();
+  });
+
+  it('opens a technical article with SVG chart and curated references', async () => {
+    const user = userEvent.setup();
+    render(<KnowledgeModule />);
 
     await user.click(
       screen.getByRole('button', {
@@ -47,19 +70,14 @@ describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
       })
     );
 
-    expect(onSlugChange).toHaveBeenCalledWith('tensao-mecanica-e-intensidade');
     expect(screen.getByText(/Resumo em pontos-chave/i)).toBeInTheDocument();
     expect(
       screen.getByRole('img', { name: /Recrutamento e estímulo hipertrófico/i })
     ).toBeInTheDocument();
     expect(screen.getByText(/Referências e leituras recomendadas/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /Voltar aos artigos/i }));
-    expect(onSlugChange).toHaveBeenCalledWith(null);
-    expect(screen.getByText(/Base de conhecimento em treino e nutrição/i)).toBeInTheDocument();
   });
 
-  it('exposes Biblioteca & Teoria inside ProfileMenu and triggers navigation callback', async () => {
+  it('exposes Biblioteca & Teoria with 12 guias inside ProfileMenu', async () => {
     const user = userEvent.setup();
     const onOpenKnowledge = vi.fn();
 
@@ -72,10 +90,8 @@ describe('Integration (web) — Biblioteca & Teoria (KnowledgeModule)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /Menu do perfil/i }));
-    const item = screen.getByRole('menuitem', { name: /Biblioteca & Teoria/i });
-    expect(item).toBeInTheDocument();
-
-    await user.click(item);
+    expect(screen.getByText(/12 guias/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Biblioteca & Teoria/i }));
     expect(onOpenKnowledge).toHaveBeenCalledTimes(1);
   });
 });
