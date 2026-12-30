@@ -28,6 +28,7 @@ import { DietService } from './services/dietService.js';
 import { IntegrationService } from './services/integrationService.js';
 import { ProfileService } from './services/profileService.js';
 import { WorkoutsService } from './services/workoutsService.js';
+import { resolveAppVersionInfo } from './utils/version.js';
 
 export interface AppInstance {
   server: http.Server;
@@ -86,11 +87,19 @@ export function createApp(config: AppConfig): AppInstance {
 
   const router = new Router();
 
-  router.get('/api/health', ({ res }) => {
+  router.get('/api/health', async ({ res }) => {
+    const versionInfo = await resolveAppVersionInfo({
+      workspaceRoot: config.workspaceRoot,
+      envVersion: config.appVersion,
+      githubRepo: config.githubRepo,
+    });
     sendJson(res, 200, {
       ok: true,
       service: 'meu-espaco',
-      version: '1.0.0',
+      version: versionInfo.version,
+      localVersion: versionInfo.localVersion,
+      githubRelease: versionInfo.githubRelease,
+      releaseUrl: versionInfo.releaseUrl,
       port: config.port,
       time: new Date().toISOString(),
     });
