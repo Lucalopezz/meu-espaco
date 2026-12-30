@@ -6,3 +6,4 @@ export * from './ai.js';
 export * from './profile.js';
 export * from './auth.js';
 export * from './notes.js';
+export * from './checkins.js';
