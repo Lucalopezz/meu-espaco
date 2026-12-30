@@ -13,6 +13,9 @@ services:
       PORT: "8095"
       HOST: "0.0.0.0"
       DATA_DIR: "/app/data"
+      MEDIA_DIR: "/app/media/checkins"
+      MEDIA_ENCRYPTION_KEY: "${MEDIA_ENCRYPTION_KEY:-}"
+      BACKUP_INCLUDE_MEDIA: "${BACKUP_INCLUDE_MEDIA:-false}"
       TZ: "${TZ:-America/Sao_Paulo}"
       AI_READ_TOKEN: "${AI_READ_TOKEN:-}"
       AUTH_SECRET: "${AUTH_SECRET:-}"
@@ -22,6 +25,7 @@ services:
       GITHUB_REPO: "${GITHUB_REPO:-Lucalopezz/meu-espaco}"
     volumes:
       - ./data:/app/data
+      - ${MEDIA_HOST_DIR:-./data/media/checkins}:/app/media/checkins
 
   meu-espaco-backup:
     build:
@@ -34,6 +38,8 @@ services:
     environment:
       TZ: "${TZ:-America/Sao_Paulo}"
       DATA_DIR: "/app/data"
+      MEDIA_DIR: "/app/media/checkins"
+      BACKUP_INCLUDE_MEDIA: "${BACKUP_INCLUDE_MEDIA:-false}"
       RCLONE_CONFIG: "/config/rclone/rclone.conf"
       RCLONE_REMOTE: "${RCLONE_REMOTE:-gdrive}"
       RCLONE_DEST_DIR: "${RCLONE_DEST_DIR:-Backups/meu-espaco}"
@@ -42,4 +48,5 @@ services:
       BACKUP_ON_START: "${BACKUP_ON_START:-false}"
     volumes:
       - ./data:/app/data
+      - ${MEDIA_HOST_DIR:-./data/media/checkins}:/app/media/checkins:ro
       - ${RCLONE_CONFIG_DIR:-./data/rclone}:/config/rclone

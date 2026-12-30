@@ -21,8 +21,11 @@ const DietModule = lazy(() =>
 const KnowledgeModule = lazy(() =>
   import('./components/knowledge/KnowledgeModule').then((m) => ({ default: m.KnowledgeModule }))
 );
+const CheckinsModule = lazy(() =>
+  import('./components/profile/CheckinsModule').then((m) => ({ default: m.CheckinsModule }))
+);
 
-type MainTab = 'calendar' | 'workouts' | 'diet' | 'knowledge';
+type MainTab = 'calendar' | 'workouts' | 'diet' | 'knowledge' | 'checkins';
 
 /**
  * Interpreta o hash inicial da URL para restaurar a aba ativa e, quando aplicável,
@@ -30,7 +33,7 @@ type MainTab = 'calendar' | 'workouts' | 'diet' | 'knowledge';
  */
 function parseInitialHash(): { tab: MainTab; slug: string | null } {
   const hash = window.location.hash.replace(/^#/, '');
-  if (hash === 'workouts' || hash === 'diet') return { tab: hash, slug: null };
+  if (hash === 'workouts' || hash === 'diet' || hash === 'checkins') return { tab: hash, slug: null };
   if (hash === 'knowledge' || hash === 'teoria') return { tab: 'knowledge', slug: null };
   if (hash.startsWith('knowledge/')) {
     return { tab: 'knowledge', slug: hash.slice('knowledge/'.length) || null };
@@ -59,7 +62,13 @@ export function App() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
-  const [syncTicks, setSyncTicks] = useState({ calendar: 0, workouts: 0, diet: 0, notes: 0 });
+  const [syncTicks, setSyncTicks] = useState({
+    calendar: 0,
+    workouts: 0,
+    diet: 0,
+    notes: 0,
+    checkins: 0,
+  });
   const [aiShareOpen, setAiShareOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
@@ -117,6 +126,7 @@ export function App() {
             : prev.workouts,
         diet: ev.module === 'diet' || ev.module === 'integration' ? prev.diet + 1 : prev.diet,
         notes: ev.module === 'notes' ? prev.notes + 1 : prev.notes,
+        checkins: ev.module === 'checkins' ? prev.checkins + 1 : prev.checkins,
       }));
       if (ev.source !== 'ui') {
         toast('Atualizado em tempo real');
@@ -245,12 +255,14 @@ export function App() {
           <ProfileMenu
             onOpenWeight={() => setWeightOpen(true)}
             onOpenEnergyProfile={() => setProfileOpen(true)}
+            onOpenCheckins={() => handleTabChange('checkins')}
             onOpenKnowledge={() => {
               setKnowledgeSlug(null);
               setActiveTab('knowledge');
               window.history.replaceState(null, '', '#knowledge');
             }}
             knowledgeActive={activeTab === 'knowledge'}
+            checkinsActive={activeTab === 'checkins'}
             user={auth.user}
             onLogout={handleLogout}
           />
@@ -310,6 +322,29 @@ export function App() {
               }
             />
           )}
+          {activeTab === 'checkins' && (
+            <CheckinsModule
+              syncTick={syncTicks.checkins}
+              onOpenWeightModal={() => setWeightOpen(true)}
+              onOpenCheckinsTutorial={() => {
+                setActiveTab('knowledge');
+                setKnowledgeSlug('tutorial-checkins-fotos-criptografadas');
+                window.history.replaceState(
+                  null,
+                  '',
+                  '#knowledge/tutorial-checkins-fotos-criptografadas'
+                );
+              }}
+              onWeightCreated={() =>
+                setSyncTicks((prev) => ({
+                  ...prev,
+                  calendar: prev.calendar + 1,
+                  diet: prev.diet + 1,
+                  checkins: prev.checkins + 1,
+                }))
+              }
+            />
+          )}
         </Suspense>
       </div>
 
@@ -356,11 +391,13 @@ export function App() {
       <WeightModal
         open={weightOpen}
         onClose={() => setWeightOpen(false)}
+        onOpenCheckins={() => handleTabChange('checkins')}
         onWeightSynced={() =>
           setSyncTicks((prev) => ({
             ...prev,
             calendar: prev.calendar + 1,
             diet: prev.diet + 1,
+            checkins: prev.checkins + 1,
           }))
         }
       />

@@ -9,6 +9,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 DATA_DIR="${DATA_DIR:-${PROJECT_DIR}/data}"
+MEDIA_DIR="${MEDIA_DIR:-${DATA_DIR}/media/checkins}"
+BACKUP_INCLUDE_MEDIA="${BACKUP_INCLUDE_MEDIA:-false}"
 DB_PATH="${DB_PATH:-${DATA_DIR}/meu-espaco.db}"
 BACKUP_TMP_DIR="${DATA_DIR}/backups"
 CONTAINER_NAME="${CONTAINER_NAME:-meu-espaco}"
@@ -121,5 +123,18 @@ fi
 # 5. Rotação: remove backups diários mais antigos que RETENTION_DAYS
 echo "[backup] Aplicando retenção de ${RETENTION_DAYS} dias em ${DAILY_REMOTE}..."
 "${RCLONE_BIN}" delete "${DAILY_REMOTE}" --min-age "${RETENTION_DAYS}d"
+
+# 6. Opcional: sincroniza fotos de check-in já criptografadas (.enc) quando BACKUP_INCLUDE_MEDIA=true
+if [[ "${BACKUP_INCLUDE_MEDIA,,}" == "true" || "${BACKUP_INCLUDE_MEDIA}" == "1" ]]; then
+  if [[ -d "${MEDIA_DIR}" ]]; then
+    MEDIA_REMOTE="${RCLONE_REMOTE}:${RCLONE_DEST_DIR}/media-criptografada"
+    echo "[backup] BACKUP_INCLUDE_MEDIA=true: sincronizando arquivos .enc para ${MEDIA_REMOTE}..."
+    "${RCLONE_BIN}" sync "${MEDIA_DIR}" "${MEDIA_REMOTE}" --include "*.enc" --exclude "*"
+  else
+    echo "[backup] BACKUP_INCLUDE_MEDIA=true, mas diretório '${MEDIA_DIR}' ainda não existe; ignorando."
+  fi
+else
+  echo "[backup] BACKUP_INCLUDE_MEDIA=false: fotos de check-in mantidas somente localmente."
+fi
 
 echo "[backup] Concluído com sucesso em $(date '+%Y-%m-%d %H:%M:%S')."

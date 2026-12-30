@@ -1,5 +1,5 @@
 import type { AuthUser } from '@meu-espaco/shared';
-import { BookOpen, Calculator, LogOut, Scale, User } from 'lucide-react';
+import { BookOpen, Calculator, Camera, LogOut, Scale, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { KNOWLEDGE_ARTICLE_COUNT } from '../../data/knowledge/types';
 
@@ -7,7 +7,9 @@ export interface ProfileMenuProps {
   onOpenWeight: () => void;
   onOpenEnergyProfile: () => void;
   onOpenKnowledge: () => void;
+  onOpenCheckins?: () => void;
   knowledgeActive?: boolean;
+  checkinsActive?: boolean;
   user?: AuthUser | null;
   onLogout?: () => void;
 }
@@ -21,7 +23,9 @@ export function ProfileMenu({
   onOpenWeight,
   onOpenEnergyProfile,
   onOpenKnowledge,
+  onOpenCheckins,
   knowledgeActive = false,
+  checkinsActive = false,
   user = null,
   onLogout,
 }: ProfileMenuProps) {
@@ -56,7 +60,7 @@ export function ProfileMenu({
         aria-label="Menu do perfil"
         title="Perfil: monitoramento de peso e gasto energético"
         className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer ${
-          open || knowledgeActive
+          open || knowledgeActive || checkinsActive
             ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]'
             : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]'
         }`}
@@ -102,6 +106,32 @@ export function ProfileMenu({
               </span>
             </span>
           </button>
+
+          {onOpenCheckins && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenCheckins();
+              }}
+              className={`mt-1 flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-left transition cursor-pointer ${
+                checkinsActive ? 'bg-[var(--primary-soft)]/70' : 'hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-500">
+                <Camera className="h-4.5 w-4.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[var(--text)]">
+                  Evolução & Check-ins
+                </span>
+                <span className="block text-xs text-[var(--text-secondary)]">
+                  Fotos frente/costas criptografadas e comparador Antes vs. Depois
+                </span>
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

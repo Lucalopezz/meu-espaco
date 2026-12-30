@@ -314,4 +314,105 @@ export const APP_TUTORIALS_ARTICLES: KnowledgeArticle[] = [
       },
     ],
   },
+  {
+    id: 'art-tutorial-checkins-fotos',
+    slug: 'tutorial-checkins-fotos-criptografadas',
+    title: 'Tutorial prático: check-ins físicos com fotos criptografadas e vínculo ao peso',
+    subtitle:
+      'Como padronizar suas fotos de frente e costas, cruzar automaticamente cada check-in com o peso do dia, usar o comparador lado a lado e configurar armazenamento local seguro.',
+    category: 'tutoriais',
+    readingMinutes: 6,
+    tags: ['Tutorial', 'Check-in', 'Fotos', 'Criptografia', 'Evolução corporal', 'Privacidade'],
+    keyTakeaways: [
+      'Cada foto enviada fica vinculada à data do check-in (AAAA-MM-DD), conectando-se automaticamente ao peso daquele dia e à média móvel de 7 dias.',
+      'Os check-ins são opcionais: fazer 1 check-in a cada 1, 2 ou 4 semanas (em jejum, mesma luz e distância) entrega uma leitura muito mais honesta do que a balança sozinha.',
+      'As imagens são comprimidas no navegador (removendo metadados EXIF/GPS), criptografadas em repouso no disco com AES-256-GCM (.enc) e servidas apenas para sua sessão autenticada.',
+      'Por padrão, o backup automático em nuvem não sobe as fotos (BACKUP_INCLUDE_MEDIA=false) para preservar seu espaço no Google Drive — você decide se e onde armazenar.',
+    ],
+    blocks: [
+      { type: 'heading', title: 'Por que combinar fotos periódicas com a média de peso' },
+      {
+        type: 'paragraph',
+        text: 'Em fases de recomposição corporal, Lean Bulking ou Cutting, a balança sozinha oscila por retenção hídrica e glicogênio. Registrar 1 ou 2 fotos padronizadas (frente e costas) no mesmo dia em que você registra o peso permite enxergar mudanças reais de composição corporal com muito mais precisão.',
+      },
+      { type: 'heading', title: 'Como padronizar suas poses de Frente e Costas' },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Tire as fotos sempre pela manhã em jejum, logo após ir ao banheiro — nas mesmas condições em que registra seu peso diário.',
+          'Use o mesmo local, iluminação fixa (evitando luz dura direta de um só lado) e a mesma distância da câmera apoiada na altura do tronco.',
+          'Mantenha postura neutra e relaxada: braços levemente afastados do corpo, pés paralelos na largura dos ombros e olhar reto para frente.',
+          'Faça ao menos duas fotos por check-in: Frente e Costas (opcionalmente adicione uma Lateral se quiser acompanhar profundidade de tronco e abdômen).',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/06-checkin-exemplo-frente.jpg',
+        alt: 'Modelo ilustrativo de postura neutra de frente para check-in físico',
+        caption:
+          'Referência de pose de Frente: postura neutra, câmera na altura do peito, braços relaxados ligeiramente afastados e enquadramento consistente.',
+      },
+      {
+        type: 'image',
+        src: '/guides/07-checkin-exemplo-costas.jpg',
+        alt: 'Modelo ilustrativo de postura neutra de costas para check-in físico',
+        caption:
+          'Referência de pose de Costas: mesma distância, iluminação e enquadramento para permitir comparação limpa de dorsais, ombros e cintura.',
+      },
+      { type: 'heading', title: 'Passo a passo dentro do Meu Espaço' },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Abra Perfil → Evolução & Check-ins no canto superior direito (ou use o atalho direto dentro do Monitoramento de peso).',
+          'Clique em + Novo check-in, escolha a data da foto (padrão: hoje) e, se ainda não tiver registrado a pesagem do dia, você pode informar o peso ali mesmo.',
+          'Selecione as fotos de Frente e/ou Costas (e opcionalmente Lateral) e adicione uma observação curta (ex.: "Semana 4 do cutting", "Pós-deload").',
+          'Assim que existir mais de uma data registrada, clique em Comparar datas para colocar duas fotos lado a lado com o cálculo automático de dias decorridos e variação de peso.',
+        ],
+      },
+      { type: 'heading', title: 'Como funciona a segurança e o armazenamento local' },
+      {
+        type: 'callout',
+        variant: 'app',
+        title: 'Criptografia AES-256-GCM em repouso + zero pasta pública',
+        text: 'Antes do envio, o navegador re-codifica a imagem removendo metadados EXIF (como modelo do celular e localização GPS). No servidor, cada foto é criptografada com AES-256-GCM e gravada em disco apenas como arquivo .enc ilegível (permissão 0600). As imagens nunca ficam em pasta estática pública — só são descriptografadas em memória quando você acessa logado.',
+      },
+      {
+        type: 'table',
+        caption: 'Variáveis de ambiente opcionais para personalizar armazenamento e backup (.env)',
+        headers: ['Variável', 'Padrão', 'Função'],
+        rows: [
+          [
+            'MEDIA_HOST_DIR',
+            './data/media/checkins',
+            'Pasta no servidor onde os arquivos .enc ficam salvos (você pode apontar para um SSD ou pasta isolada).',
+          ],
+          [
+            'MEDIA_ENCRYPTION_KEY',
+            'Gerada automaticamente',
+            'Chave forte usada na criptografia AES-256-GCM. Definir no .env mantém a chave separada da pasta de mídia.',
+          ],
+          [
+            'BACKUP_INCLUDE_MEDIA',
+            'false',
+            'Mantém as fotos fora do backup do Google Drive por padrão para não consumir espaço; defina true se quiser sincronizar os .enc.',
+          ],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'warning',
+        title: 'Guarde sua MEDIA_ENCRYPTION_KEY se defini-la manualmente',
+        text: 'Se você configurar uma MEDIA_ENCRYPTION_KEY própria no seu .env, salve uma cópia em um gerenciador de senhas: sem a mesma chave, arquivos .enc criptografados não podem ser descriptografados no futuro.',
+      },
+    ],
+    references: [
+      {
+        label: 'AES-256-GCM autenticado via node:crypto',
+        author: 'Arquitetura de privacidade local do Meu Espaço',
+        note: 'Criptografia simétrica autenticada em repouso com IV aleatório de 96 bits por arquivo e entrega exclusiva sob sessão autenticada.',
+      },
+    ],
+  },
 ];
