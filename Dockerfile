@@ -2,6 +2,8 @@
 FROM node:24-alpine AS builder
 
 WORKDIR /app
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
@@ -23,6 +25,8 @@ RUN pnpm build
 FROM node:24-alpine AS runner
 
 WORKDIR /app
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
 ENV NODE_ENV=production
@@ -30,6 +34,9 @@ ENV PORT=8095
 ENV HOST=0.0.0.0
 ENV DATA_DIR=/app/data
 ENV TZ=America/Sao_Paulo
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
+ENV GITHUB_REPO=Lucalopezz/meu-espaco
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/shared/package.json ./packages/shared/
