@@ -62,6 +62,28 @@ export function sendText(
 }
 
 /**
+ * Envia uma resposta binária (ex.: imagem descriptografada em memória) sem cache público
+ * e com proteção contra MIME sniffing.
+ */
+export function sendBinary(
+  res: ServerResponse,
+  status: number,
+  body: Buffer,
+  contentType: string,
+  extraHeaders?: Record<string, string>
+): void {
+  res.writeHead(status, {
+    'Content-Type': contentType,
+    'Content-Length': String(body.length),
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...CORS_HEADERS,
+    ...(extraHeaders ?? {}),
+  });
+  res.end(body);
+}
+
+/**
  * Envia uma resposta HTTP 204 No Content com cabeçalhos CORS (usado em preflight OPTIONS).
  */
 export function sendNoContent(res: ServerResponse): void {
@@ -70,16 +92,21 @@ export function sendNoContent(res: ServerResponse): void {
 }
 
 /**
- * Lê e faz parse do corpo JSON de uma requisição HTTP com proteção de tamanho máximo (4 MB).
+ * Lê e faz parse do corpo JSON de uma requisição HTTP com limite configurável de tamanho
+ * (padrão 4 MB; endpoints de upload de imagem podem definir um teto específico).
  */
-export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+export async function readJsonBody(
+  req: IncomingMessage,
+  maxBytes = 4 * 1024 * 1024
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
     req.on('data', (chunk: Buffer) => {
       total += chunk.length;
-      if (total > 4 * 1024 * 1024) {
-        reject(badRequest('Payload muito grande (limite 4MB).'));
+      if (total > maxBytes) {
+        const mb = Math.round(maxBytes / (1024 * 1024));
+        reject(badRequest(`Payload muito grande (limite ${mb}MB).`));
         req.destroy();
         return;
       }
@@ -102,8 +129,12 @@ export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
  * Lê o corpo JSON da requisição e valida contra um schema Zod, lançando
  * `HttpError(400)` com mensagem amigável indicando o primeiro campo inválido.
  */
-export async function parseBody<S extends ZodTypeAny>(req: IncomingMessage, schema: S): Promise<z.infer<S>> {
-  const raw = await readJsonBody(req);
+export async function parseBody<S extends ZodTypeAny>(
+  req: IncomingMessage,
+  schema: S,
+  maxBytes = 4 * 1024 * 1024
+): Promise<z.infer<S>> {
+  const raw = await readJsonBody(req, maxBytes);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];

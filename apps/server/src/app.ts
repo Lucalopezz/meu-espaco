@@ -3,6 +3,7 @@ import type { AppConfig } from './config.js';
 import { AiController } from './controllers/aiController.js';
 import { AuthController } from './controllers/authController.js';
 import { CalendarController } from './controllers/calendarController.js';
+import { CheckinsController } from './controllers/checkinsController.js';
 import { DietController } from './controllers/dietController.js';
 import { IntegrationController } from './controllers/integrationController.js';
 import { NotesController } from './controllers/notesController.js';
@@ -15,6 +16,7 @@ import { SseHub } from './http/sse.js';
 import { sendJson, sendNoContent, serveStaticSpa } from './http/utils.js';
 import { AuthRepository } from './repositories/authRepo.js';
 import { CalendarRepository } from './repositories/calendar/index.js';
+import { CheckinsRepository } from './repositories/checkinsRepo.js';
 import { DietRepository } from './repositories/diet/index.js';
 import { IntegrationRepository } from './repositories/integrationRepo.js';
 import { NotesRepository } from './repositories/notesRepo.js';
@@ -23,6 +25,7 @@ import { WorkoutsRepository } from './repositories/workouts/index.js';
 import { registerAiRoutes } from './routes/aiRoutes.js';
 import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerCalendarRoutes } from './routes/calendarRoutes.js';
+import { registerCheckinsRoutes } from './routes/checkinsRoutes.js';
 import { registerDietRoutes } from './routes/dietRoutes.js';
 import { registerIntegrationRoutes } from './routes/integrationRoutes.js';
 import { registerNotesRoutes } from './routes/notesRoutes.js';
@@ -31,6 +34,7 @@ import { registerWorkoutsRoutes } from './routes/workoutsRoutes.js';
 import { AiService } from './services/aiService.js';
 import { AuthService } from './services/authService.js';
 import { CalendarService } from './services/calendarService.js';
+import { CheckinsService } from './services/checkinsService.js';
 import { DietService } from './services/dietService.js';
 import { IntegrationService } from './services/integrationService.js';
 import { NotesService } from './services/notesService.js';
@@ -51,7 +55,7 @@ export function createApp(config: AppConfig): AppInstance {
   const sse = new SseHub();
 
   const onWrite = (
-    module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes',
+    module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes' | 'checkins',
     source: string
   ): void => {
     dbCtx.backup.maybeBackup();
@@ -70,6 +74,7 @@ export function createApp(config: AppConfig): AppInstance {
   const integrationRepo = new IntegrationRepository(dbCtx.db);
   const notesRepo = new NotesRepository(dbCtx.db);
   const profileRepo = new ProfileRepository(dbCtx.db);
+  const checkinsRepo = new CheckinsRepository(dbCtx.db);
 
   const authService = new AuthService(authRepo, {
     secret: config.authSecret,
@@ -81,6 +86,11 @@ export function createApp(config: AppConfig): AppInstance {
   const dietService = new DietService(dietRepo);
   const notesService = new NotesService(notesRepo);
   const profileService = new ProfileService(profileRepo, dietRepo.meta);
+  const checkinsService = new CheckinsService(checkinsRepo, profileRepo, {
+    mediaDir: config.mediaDir,
+    mediaEncryptionKey: config.mediaEncryptionKey,
+    backupIncludeMedia: config.backupIncludeMedia,
+  });
   const integrationService = new IntegrationService(
     integrationRepo,
     calendarService,
@@ -102,6 +112,9 @@ export function createApp(config: AppConfig): AppInstance {
   const integrationCtrl = new IntegrationController(integrationService, onWrite);
   const notesCtrl = new NotesController(notesService, (source) => onWrite('notes', source));
   const profileCtrl = new ProfileController(profileService, onWrite);
+  const checkinsCtrl = new CheckinsController(checkinsService, (source) =>
+    onWrite('checkins', source)
+  );
   const aiCtrl = new AiController(aiService, config.aiReadToken);
 
   const router = new Router();
@@ -135,6 +148,7 @@ export function createApp(config: AppConfig): AppInstance {
   registerIntegrationRoutes(router, integrationCtrl);
   registerNotesRoutes(router, notesCtrl);
   registerProfileRoutes(router, profileCtrl);
+  registerCheckinsRoutes(router, checkinsCtrl);
   registerAiRoutes(router, aiCtrl);
 
   const server = http.createServer(async (req, res) => {

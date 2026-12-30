@@ -517,6 +517,25 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_user_notes_order ON user_notes(pinned DESC, updated_at DESC);
     `,
   },
+  {
+    version: 14,
+    name: '014_progress_photos',
+    sql: `
+      -- Issue #41: Check-ins físicos com fotos criptografadas localmente (AES-256-GCM)
+      -- vinculadas pela data ao histórico de peso corporal.
+      CREATE TABLE IF NOT EXISTS progress_photos (
+        id TEXT PRIMARY KEY,
+        log_date TEXT NOT NULL,
+        pose TEXT NOT NULL CHECK (pose IN ('front', 'back', 'side', 'other')),
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage_filename TEXT NOT NULL UNIQUE,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_progress_photos_date ON progress_photos(log_date DESC, created_at ASC);
+    `,
+  },
 ];
 
 /**
