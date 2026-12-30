@@ -27,7 +27,11 @@ import type {
 import { badRequest, notFound } from '../http/errors.js';
 import { makeId } from '../http/utils.js';
 import type { WorkoutsRepository } from '../repositories/workoutsRepo.js';
-import { applyVolumeLayersToPlan, computePlanVolume } from '../utils/workoutVolume.js';
+import {
+  applyVolumeLayersToPlan,
+  computePlanVolume,
+  normalizeSetBlocksInput,
+} from '../utils/workoutVolume.js';
 
 export class WorkoutsService {
   constructor(private readonly repo: WorkoutsRepository) {}
@@ -222,6 +226,7 @@ export class WorkoutsService {
             exerciseId: e.exerciseId,
             sets: e.sets,
             repRange: e.repRange,
+            setBlocks: e.setBlocks,
             baseLoadKg: e.baseLoadKg,
             restSeconds: e.restSeconds,
             notes: e.notes,
@@ -256,6 +261,7 @@ export class WorkoutsService {
               exerciseId: item.exerciseId,
               setsDelta: item.setsDelta,
               repRange: item.repRange,
+              setBlocks: item.setBlocks,
               baseLoadKg: item.baseLoadKg,
               restSeconds: item.restSeconds,
               notes: item.notes,
@@ -284,16 +290,20 @@ export class WorkoutsService {
 
   createSession(planId: string, input: CreateWorkoutSessionInput): WorkoutSession {
     if (!this.repo.getPlanById(planId)) throw notFound('Plano de treino não encontrado.');
-    const exercises: WorkoutSessionExercise[] = (input.exercises ?? []).map((e, idx) => ({
-      id: e.id || makeId('wse'),
-      exerciseId: e.exerciseId,
-      sets: e.sets ?? 3,
-      repRange: e.repRange ?? '8-12',
-      baseLoadKg: e.baseLoadKg ?? null,
-      restSeconds: e.restSeconds ?? 90,
-      notes: (e.notes ?? '').trim(),
-      sortOrder: e.sortOrder ?? idx,
-    }));
+    const exercises: WorkoutSessionExercise[] = (input.exercises ?? []).map((e, idx) => {
+      const normalized = normalizeSetBlocksInput(e.setBlocks, e.sets ?? 3, e.repRange ?? '8-12');
+      return {
+        id: e.id || makeId('wse'),
+        exerciseId: e.exerciseId,
+        sets: normalized.sets,
+        repRange: normalized.repRange,
+        setBlocks: normalized.setBlocks,
+        baseLoadKg: e.baseLoadKg ?? null,
+        restSeconds: e.restSeconds ?? 90,
+        notes: (e.notes ?? '').trim(),
+        sortOrder: e.sortOrder ?? idx,
+      };
+    });
     return this.repo.createSession(planId, {
       id: makeId('ws'),
       name: input.name.trim(),
@@ -304,16 +314,20 @@ export class WorkoutsService {
   }
 
   updateSession(sessionId: string, patch: UpdateWorkoutSessionInput): WorkoutSession {
-    const mappedExercises = patch.exercises?.map((e, idx) => ({
-      id: e.id || makeId('wse'),
-      exerciseId: e.exerciseId,
-      sets: e.sets ?? 3,
-      repRange: e.repRange ?? '8-12',
-      baseLoadKg: e.baseLoadKg ?? null,
-      restSeconds: e.restSeconds ?? 90,
-      notes: (e.notes ?? '').trim(),
-      sortOrder: e.sortOrder ?? idx,
-    }));
+    const mappedExercises = patch.exercises?.map((e, idx) => {
+      const normalized = normalizeSetBlocksInput(e.setBlocks, e.sets ?? 3, e.repRange ?? '8-12');
+      return {
+        id: e.id || makeId('wse'),
+        exerciseId: e.exerciseId,
+        sets: normalized.sets,
+        repRange: normalized.repRange,
+        setBlocks: normalized.setBlocks,
+        baseLoadKg: e.baseLoadKg ?? null,
+        restSeconds: e.restSeconds ?? 90,
+        notes: (e.notes ?? '').trim(),
+        sortOrder: e.sortOrder ?? idx,
+      };
+    });
 
     const updated = this.repo.updateSession(sessionId, {
       ...patch,
@@ -434,6 +448,7 @@ export class WorkoutsService {
           exerciseId: null,
           setsDelta: item.setsDelta ?? 1,
           repRange: item.repRange ?? '8-12',
+          setBlocks: [],
           baseLoadKg: null,
           restSeconds: item.restSeconds ?? 90,
           notes: (item.notes ?? '').trim(),
@@ -445,14 +460,20 @@ export class WorkoutsService {
       if (!item.exerciseId || !exercisesMap.has(item.exerciseId)) {
         throw badRequest('Exercício extra da camada não encontrado no catálogo.');
       }
+      const normalized = normalizeSetBlocksInput(
+        item.setBlocks,
+        Math.max(1, item.setsDelta ?? 2),
+        item.repRange ?? '8-12'
+      );
       return {
         id: item.id || makeId('wli'),
         sessionId: item.sessionId,
         action: 'add_exercise',
         sessionExerciseId: null,
         exerciseId: item.exerciseId,
-        setsDelta: Math.max(1, item.setsDelta ?? 2),
-        repRange: item.repRange ?? '8-12',
+        setsDelta: normalized.sets,
+        repRange: normalized.repRange,
+        setBlocks: normalized.setBlocks,
         baseLoadKg: item.baseLoadKg ?? null,
         restSeconds: item.restSeconds ?? 90,
         notes: (item.notes ?? '').trim(),

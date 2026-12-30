@@ -1,5 +1,7 @@
 import {
   WEEK_DAYS,
+  computeExerciseEffectiveSets,
+  resolveExerciseSetBlocks,
   type AiCalendarSnapshot,
   type AiContextQueryOptions,
   type AiDietQueryOptions,
@@ -10,6 +12,7 @@ import {
   type AiWorkoutsSnapshot,
   type WeekDayKey,
 } from '@meu-espaco/shared';
+import { round2 } from '../http/utils.js';
 import { computeRoutineStats } from '../utils/calendar.js';
 import { formatDuration, parseTimeToMinutes } from '../utils/time.js';
 import { applyVolumeLayersToPlan } from '../utils/workoutVolume.js';
@@ -116,12 +119,16 @@ export class AiService {
       const sessions = effectivePlan.sessions.map((session) => ({
         name: session.name,
         subtitle: session.subtitle,
-        totalSets: session.exercises.reduce((sum, e) => sum + e.sets, 0),
+        totalSets: round2(
+          session.exercises.reduce((sum, e) => sum + computeExerciseEffectiveSets(e), 0)
+        ),
         scheduledDays: daysBySession.get(session.id) ?? [],
         exercises: session.exercises.map((item) => ({
           name: item.exercise?.name ?? item.exerciseId,
           sets: item.sets,
+          effectiveSets: computeExerciseEffectiveSets(item),
           repRange: item.repRange,
+          setBlocks: resolveExerciseSetBlocks(item),
           baseLoadKg: item.baseLoadKg,
           restSeconds: item.restSeconds,
           primaryMuscle: item.exercise

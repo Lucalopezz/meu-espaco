@@ -1,16 +1,21 @@
-import type {
-  Exercise,
-  MuscleGroup,
-  MuscleVolumeEntry,
-  PlanVolumeSummary,
-  SessionVolumeSummary,
-  UpsertWorkoutLayerItemInput,
-  WorkoutPlan,
-  WorkoutSession,
-  WorkoutSessionExercise,
+import {
+  WORKOUT_SET_TYPE_META,
+  computeExerciseEffectiveSets,
+  resolveExerciseSetBlocks,
+  type Exercise,
+  type MuscleGroup,
+  type MuscleVolumeEntry,
+  type PlanVolumeSummary,
+  type SessionVolumeSummary,
+  type UpsertWorkoutLayerItemInput,
+  type WorkoutPlan,
+  type WorkoutSession,
+  type WorkoutSessionExercise,
+  type WorkoutSetBlock,
 } from '@meu-espaco/shared';
 
 export interface EffectiveSessionExercise extends WorkoutSessionExercise {
+  effectiveSets: number;
   baseSets: number;
   setsDeltaFromBase: number;
   addedByLayerName: string | null;
@@ -26,16 +31,52 @@ export interface PreviewSessionExercise {
   key: string;
   name: string;
   sets: number;
+  effectiveSets: number;
   repRange: string;
+  setBlocks: WorkoutSetBlock[];
   fromCurrentLayer: boolean;
   setsDeltaInCurrentLayer: number;
   originLayerName: string | null;
 }
 
 /**
+ * Arredonda um número para duas casas decimais, mantendo paridade com o cálculo
+ * de volume semanal do servidor.
+ */
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Normaliza blocos de série de um item de camada em rascunho para cálculo de prévia.
+ */
+function resolveLayerItemBlocks(item: UpsertWorkoutLayerItemInput): WorkoutSetBlock[] {
+  if (item.setBlocks && item.setBlocks.length > 0) {
+    return item.setBlocks.map((b) => {
+      const type = b.type ?? 'work_set';
+      const meta = WORKOUT_SET_TYPE_META[type];
+      return {
+        type,
+        sets: Math.max(1, b.sets ?? 1),
+        repRange: b.repRange || meta.defaultRepRange,
+        volumeFactor: b.volumeFactor ?? meta.defaultVolumeFactor,
+      };
+    });
+  }
+  return [
+    {
+      type: 'work_set',
+      sets: Math.max(1, item.setsDelta ?? 2),
+      repRange: item.repRange || '8-12',
+      volumeFactor: 1,
+    },
+  ];
+}
+
+/**
  * Aplica cumulativamente as camadas de volume de um plano até `targetLayerId`
  * (ou `plan.activeLayerId` por padrão), respeitando a posição de inserção
- * (`insertPosition`) de cada exercício adicionado e preservando metadados visuais.
+ * (`insertPosition`), os blocos de tipo de série e sua equivalência em séries válidas.
  */
 export function buildEffectiveSessionsForPlan(
   plan: WorkoutPlan,
@@ -48,17 +89,24 @@ export function buildEffectiveSessionsForPlan(
   const activeLayers = targetIdx >= 0 ? sortedLayers.slice(0, targetIdx + 1) : [];
 
   const sessions: EffectiveWorkoutSession[] = plan.sessions.map((s) => {
-    const baseTotalSets = s.exercises.reduce((acc, e) => acc + e.sets, 0);
+    const exercises: EffectiveSessionExercise[] = s.exercises.map((e) => {
+      const setBlocks = resolveExerciseSetBlocks(e).map((b) => ({ ...b }));
+      const effectiveSets = computeExerciseEffectiveSets({ ...e, setBlocks });
+      return {
+        ...e,
+        setBlocks,
+        effectiveSets,
+        baseSets: effectiveSets,
+        setsDeltaFromBase: 0,
+        addedByLayerName: null,
+      };
+    });
+    const baseTotalSets = round2(exercises.reduce((acc, e) => acc + e.effectiveSets, 0));
     return {
       ...s,
       baseTotalSets,
       effectiveTotalSets: baseTotalSets,
-      exercises: s.exercises.map((e) => ({
-        ...e,
-        baseSets: e.sets,
-        setsDeltaFromBase: 0,
-        addedByLayerName: null,
-      })),
+      exercises,
     };
   });
 
@@ -72,22 +120,47 @@ export function buildEffectiveSessionsForPlan(
       if (item.action === 'add_sets' && item.sessionExerciseId) {
         const target = session.exercises.find((e) => e.id === item.sessionExerciseId);
         if (target) {
-          target.sets = Math.max(1, target.sets + item.setsDelta);
-          target.setsDeltaFromBase = target.sets - target.baseSets;
+          const blocks = resolveExerciseSetBlocks(target).map((b) => ({ ...b }));
+          const workIdx = blocks.findIndex((b) => b.type === 'work_set');
+          const adjustIdx = workIdx >= 0 ? workIdx : 0;
+          blocks[adjustIdx].sets = Math.max(1, blocks[adjustIdx].sets + item.setsDelta);
+          target.setBlocks = blocks;
+          target.sets = blocks.reduce((acc, b) => acc + b.sets, 0);
+          target.effectiveSets = computeExerciseEffectiveSets(target);
+          target.setsDeltaFromBase = round2(target.effectiveSets - target.baseSets);
         }
       } else if (item.action === 'add_exercise' && item.exerciseId) {
+        const itemBlocks =
+          item.setBlocks && item.setBlocks.length > 0
+            ? item.setBlocks.map((b) => ({ ...b }))
+            : [
+                {
+                  type: 'work_set' as const,
+                  sets: Math.max(1, item.setsDelta),
+                  repRange: item.repRange || '8-12',
+                  volumeFactor: 1,
+                },
+              ];
+        const rawSets = itemBlocks.reduce((acc, b) => acc + b.sets, 0);
+        const effSets = computeExerciseEffectiveSets({
+          sets: rawSets,
+          repRange: item.repRange || itemBlocks[0].repRange,
+          setBlocks: itemBlocks,
+        });
         const added: EffectiveSessionExercise = {
           id: item.id,
           exerciseId: item.exerciseId,
-          sets: Math.max(1, item.setsDelta),
-          repRange: item.repRange || '8-12',
+          sets: Math.max(1, rawSets),
+          repRange: item.repRange || itemBlocks[0].repRange || '8-12',
+          setBlocks: itemBlocks,
           baseLoadKg: item.baseLoadKg ?? null,
           restSeconds: item.restSeconds ?? 90,
           notes: item.notes,
           sortOrder: session.exercises.length,
           exercise: item.exercise,
+          effectiveSets: effSets,
           baseSets: 0,
-          setsDeltaFromBase: Math.max(1, item.setsDelta),
+          setsDeltaFromBase: effSets,
           addedByLayerName: layer.name,
         };
         if (item.insertPosition !== null && item.insertPosition !== undefined) {
@@ -104,15 +177,15 @@ export function buildEffectiveSessionsForPlan(
     s.exercises.forEach((ex, idx) => {
       ex.sortOrder = idx;
     });
-    s.effectiveTotalSets = s.exercises.reduce((acc, e) => acc + e.sets, 0);
+    s.effectiveTotalSets = round2(s.exercises.reduce((acc, e) => acc + e.effectiveSets, 0));
   }
 
   return sessions;
 }
 
 /**
- * Gera uma prévia instantânea da ordem final e das séries de uma sessão ao aplicar
- * os ajustes em rascunho da camada atual sobre o estado acumulado da camada anterior.
+ * Gera uma prévia instantânea da ordem final e das séries válidas equivalentes de uma
+ * sessão ao aplicar os ajustes em rascunho da camada atual sobre a camada anterior.
  */
 export function previewSessionWithDraftItems(
   previousSession: EffectiveWorkoutSession,
@@ -120,15 +193,20 @@ export function previewSessionWithDraftItems(
   currentLayerName: string,
   exerciseMap: Map<string, Exercise>
 ): PreviewSessionExercise[] {
-  const list: PreviewSessionExercise[] = previousSession.exercises.map((e) => ({
-    key: e.id,
-    name: e.exercise?.name ?? e.exerciseId,
-    sets: e.sets,
-    repRange: e.repRange,
-    fromCurrentLayer: false,
-    setsDeltaInCurrentLayer: 0,
-    originLayerName: e.addedByLayerName,
-  }));
+  const list: PreviewSessionExercise[] = previousSession.exercises.map((e) => {
+    const blocks = resolveExerciseSetBlocks(e).map((b) => ({ ...b }));
+    return {
+      key: e.id,
+      name: e.exercise?.name ?? e.exerciseId,
+      sets: e.sets,
+      effectiveSets: e.effectiveSets,
+      repRange: e.repRange,
+      setBlocks: blocks,
+      fromCurrentLayer: false,
+      setsDeltaInCurrentLayer: 0,
+      originLayerName: e.addedByLayerName,
+    };
+  });
 
   const sessionDrafts = draftItems.filter((i) => i.sessionId === previousSession.id);
   for (let idx = 0; idx < sessionDrafts.length; idx++) {
@@ -137,18 +215,34 @@ export function previewSessionWithDraftItems(
       const target = list.find((e) => e.key === item.sessionExerciseId);
       if (target) {
         const delta = item.setsDelta ?? 1;
-        target.sets = Math.max(1, target.sets + delta);
-        target.setsDeltaInCurrentLayer += delta;
+        const workIdx = target.setBlocks.findIndex((b) => b.type === 'work_set');
+        const adjustIdx = workIdx >= 0 ? workIdx : 0;
+        const prevEff = target.effectiveSets;
+        target.setBlocks[adjustIdx].sets = Math.max(1, target.setBlocks[adjustIdx].sets + delta);
+        target.sets = target.setBlocks.reduce((acc, b) => acc + b.sets, 0);
+        target.effectiveSets = computeExerciseEffectiveSets(target);
+        target.setsDeltaInCurrentLayer = round2(
+          target.setsDeltaInCurrentLayer + (target.effectiveSets - prevEff)
+        );
       }
     } else if (item.action === 'add_exercise' && item.exerciseId) {
       const ex = exerciseMap.get(item.exerciseId);
+      const blocks = resolveLayerItemBlocks(item);
+      const rawSets = blocks.reduce((acc, b) => acc + b.sets, 0);
+      const effSets = computeExerciseEffectiveSets({
+        sets: rawSets,
+        repRange: blocks[0].repRange,
+        setBlocks: blocks,
+      });
       const entry: PreviewSessionExercise = {
         key: item.id || `draft_${idx}`,
         name: ex?.name ?? item.exerciseId,
-        sets: Math.max(1, item.setsDelta ?? 2),
-        repRange: item.repRange || '8-12',
+        sets: rawSets,
+        effectiveSets: effSets,
+        repRange: item.repRange || blocks[0].repRange,
+        setBlocks: blocks,
         fromCurrentLayer: true,
-        setsDeltaInCurrentLayer: Math.max(1, item.setsDelta ?? 2),
+        setsDeltaInCurrentLayer: effSets,
         originLayerName: currentLayerName || 'Nova camada',
       };
       if (item.insertPosition !== null && item.insertPosition !== undefined) {
@@ -164,14 +258,6 @@ export function previewSessionWithDraftItems(
 }
 
 /**
- * Arredonda um número para duas casas decimais, mantendo paridade com o cálculo
- * de volume semanal do servidor.
- */
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-/**
  * Classifica o volume semanal de um músculo frente à sua faixa-alvo (mínimo–máximo).
  */
 function classifyStatus(sets: number, minSets: number, maxSets: number): 'below' | 'optimal' | 'above' {
@@ -182,8 +268,8 @@ function classifyStatus(sets: number, minSets: number, maxSets: number): 'below'
 
 /**
  * Calcula o resumo de volume semanal (`PlanVolumeSummary`) a partir das sessões
- * efetivas já montadas para uma camada pré-visualizada, permitindo alternar
- * camadas na interface sem alterar a camada ativa salva no banco.
+ * efetivas já montadas para uma camada pré-visualizada, ponderando cada exercício
+ * pela equivalência de séries válidas dos seus blocos (`sets × volumeFactor`).
  */
 export function computePlanVolumeFromSessions(
   plan: WorkoutPlan,
@@ -215,22 +301,23 @@ export function computePlanVolumeFromSessions(
     let sessionSets = 0;
 
     for (const item of session.exercises) {
-      sessionSets += item.sets;
+      const effectiveSets = computeExerciseEffectiveSets(item);
+      sessionSets += effectiveSets;
       const ex = item.exercise;
       if (!ex) continue;
 
       const sPrim = sessionMuscles.get(ex.primaryMuscleId) ?? { direct: 0, secondary: 0 };
-      sPrim.direct += item.sets;
+      sPrim.direct += effectiveSets;
       sessionMuscles.set(ex.primaryMuscleId, sPrim);
 
       if (freq > 0) {
-        totalDirectSets += item.sets * freq;
+        totalDirectSets += effectiveSets * freq;
         const wPrim = weeklyTotals.get(ex.primaryMuscleId);
-        if (wPrim) wPrim.direct += item.sets * freq;
+        if (wPrim) wPrim.direct += effectiveSets * freq;
       }
 
       for (const sec of ex.secondaryMuscles) {
-        const contrib = item.sets * sec.factor;
+        const contrib = effectiveSets * sec.factor;
         const sSec = sessionMuscles.get(sec.muscleGroupId) ?? { direct: 0, secondary: 0 };
         sSec.secondary += contrib;
         sessionMuscles.set(sec.muscleGroupId, sSec);
@@ -246,7 +333,7 @@ export function computePlanVolumeFromSessions(
       sessionId: session.id,
       sessionName: session.name,
       frequencyPerWeek: freq,
-      totalSets: sessionSets,
+      totalSets: round2(sessionSets),
       byMuscle: Array.from(sessionMuscles.entries())
         .map(([muscleGroupId, v]) => ({
           muscleGroupId,

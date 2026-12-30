@@ -74,6 +74,7 @@ function buildSamplePlan(): WorkoutPlan {
             exerciseId: 'ex_bench',
             sets: 3,
             repRange: '6-10',
+            setBlocks: [{ type: 'work_set', sets: 3, repRange: '6-10', volumeFactor: 1 }],
             baseLoadKg: 80,
             restSeconds: 120,
             notes: '',
@@ -95,6 +96,7 @@ function buildSamplePlan(): WorkoutPlan {
             exerciseId: 'ex_face_pull',
             sets: 4,
             repRange: '12-15',
+            setBlocks: [{ type: 'work_set', sets: 4, repRange: '12-15', volumeFactor: 1 }],
             baseLoadKg: null,
             restSeconds: 60,
             notes: '',
@@ -120,6 +122,7 @@ function buildSamplePlan(): WorkoutPlan {
             exerciseId: 'ex_face_pull',
             setsDelta: 2,
             repRange: '12-15',
+            setBlocks: [{ type: 'work_set', sets: 2, repRange: '12-15', volumeFactor: 1 }],
             baseLoadKg: null,
             restSeconds: 60,
             notes: 'Extra ombro',
@@ -135,6 +138,7 @@ function buildSamplePlan(): WorkoutPlan {
             exerciseId: null,
             setsDelta: 1,
             repRange: '6-10',
+            setBlocks: [],
             baseLoadKg: null,
             restSeconds: 120,
             notes: '',
@@ -158,6 +162,7 @@ function buildSamplePlan(): WorkoutPlan {
             exerciseId: null,
             setsDelta: 1,
             repRange: '12-15',
+            setBlocks: [],
             baseLoadKg: null,
             restSeconds: 60,
             notes: '',
@@ -229,5 +234,20 @@ describe('Unit — utils/workoutVolume', () => {
     const vol3 = computePlanVolume(layer3, MUSCLES);
     assert.equal(vol3.totalDirectSets, 14);
     assert.equal(vol3.byMuscle.find((m) => m.muscleGroupId === 'deltoide_posterior')!.directSets, 6);
+  });
+
+  it('weights weekly volume by setBlocks volumeFactor for Muscle Round and mixed techniques', () => {
+    const plan = buildSamplePlan();
+    plan.sessions[0].exercises[0].setBlocks = [
+      { type: 'work_set', sets: 1, repRange: '5-9', volumeFactor: 1 },
+      { type: 'muscle_round', sets: 1, repRange: '6x4 (10-15s)', volumeFactor: 2 },
+    ];
+    plan.sessions[0].exercises[0].sets = 2;
+
+    // 1*1 + 1*2 = 3 séries válidas por sessão × 2 sessões/sem = 6 séries diretas de Peito e 3 secundárias de Tríceps
+    const vol = computePlanVolume(plan, MUSCLES);
+    assert.equal(vol.totalDirectSets, 6);
+    assert.equal(vol.byMuscle.find((m) => m.muscleGroupId === 'peito')!.directSets, 6);
+    assert.equal(vol.byMuscle.find((m) => m.muscleGroupId === 'triceps')!.secondarySets, 3);
   });
 });

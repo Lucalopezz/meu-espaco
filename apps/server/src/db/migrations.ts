@@ -444,6 +444,16 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_diet_templates_folder ON diet_templates(folder_id);
     `,
   },
+  {
+    version: 10,
+    name: '010_workout_set_blocks',
+    sql: `
+      -- Issue #18: Blocos de tipo de série (Work-set, Muscle Round, Cluster, Rest-Pause, Back-off etc.)
+      -- com equivalência de volume configurável por bloco.
+      ALTER TABLE workout_session_exercises ADD COLUMN set_blocks_json TEXT;
+      ALTER TABLE workout_layer_items ADD COLUMN set_blocks_json TEXT;
+    `,
+  },
 ];
 
 /**

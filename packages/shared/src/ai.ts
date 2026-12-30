@@ -1,4 +1,4 @@
-import type { DietGoalType, MuscleRegion, WeekDayKey } from './index.js';
+import type { DietGoalType, MuscleRegion, WeekDayKey, WorkoutSetBlock } from './index.js';
 
 export interface AiEndpointEntry {
   name: string;
@@ -34,7 +34,9 @@ export interface AiContextQueryOptions {
 export interface AiWorkoutExerciseSummary {
   name: string;
   sets: number;
+  effectiveSets: number;
   repRange: string;
+  setBlocks: WorkoutSetBlock[];
   baseLoadKg: number | null;
   restSeconds: number;
   primaryMuscle: string;

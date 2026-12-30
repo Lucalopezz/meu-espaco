@@ -1,9 +1,13 @@
-import type {
-  Exercise,
-  MuscleGroup,
-  UpsertWorkoutLayerItemInput,
-  WorkoutPlan,
-  WorkoutVolumeLayer,
+import {
+  WORKOUT_SET_TYPES,
+  WORKOUT_SET_TYPE_META,
+  type Exercise,
+  type MuscleGroup,
+  type UpsertWorkoutLayerItemInput,
+  type WorkoutPlan,
+  type WorkoutSetBlock,
+  type WorkoutSetType,
+  type WorkoutVolumeLayer,
 } from '@meu-espaco/shared';
 import { ArrowDown, ArrowUp, Layers, ListOrdered, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -28,6 +32,7 @@ interface DraftLayerItem {
   exerciseId: string | null;
   setsDelta: number;
   repRange: string;
+  setBlocks?: WorkoutSetBlock[];
   baseLoadKg: number | null;
   restSeconds: number;
   notes: string;
@@ -110,6 +115,19 @@ export function VolumeLayersModal({
           exerciseId: i.exerciseId,
           setsDelta: i.setsDelta,
           repRange: i.repRange,
+          setBlocks:
+            i.action === 'add_exercise'
+              ? i.setBlocks && i.setBlocks.length > 0
+                ? i.setBlocks.map((b) => ({ ...b }))
+                : [
+                    {
+                      type: 'work_set',
+                      sets: Math.max(1, i.setsDelta),
+                      repRange: i.repRange || '8-12',
+                      volumeFactor: 1,
+                    },
+                  ]
+              : undefined,
           baseLoadKg: i.baseLoadKg,
           restSeconds: i.restSeconds,
           notes: i.notes || '',
@@ -191,6 +209,8 @@ export function VolumeLayersModal({
 
   const addExtraExercise = (ex: Exercise) => {
     if (!activePrevSession) return;
+    const defaultSets = ex.defaultSets || 2;
+    const defaultRep = ex.repRange || '8-12';
     setItems((prev) => [
       ...prev,
       {
@@ -198,8 +218,16 @@ export function VolumeLayersModal({
         action: 'add_exercise',
         sessionExerciseId: null,
         exerciseId: ex.id,
-        setsDelta: ex.defaultSets || 2,
-        repRange: ex.repRange || '8-12',
+        setsDelta: defaultSets,
+        repRange: defaultRep,
+        setBlocks: [
+          {
+            type: 'work_set',
+            sets: defaultSets,
+            repRange: defaultRep,
+            volumeFactor: 1,
+          },
+        ],
         baseLoadKg: ex.baseLoadKg,
         restSeconds: 90,
         notes: '',
@@ -349,32 +377,92 @@ export function VolumeLayersModal({
                         min={item.action === 'add_sets' ? -5 : 1}
                         max={15}
                         value={item.setsDelta}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextSets = Number(e.target.value) || 1;
                           setItems((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, setsDelta: Number(e.target.value) || 1 } : x
-                            )
-                          )
-                        }
+                            prev.map((x, i) => {
+                              if (i !== idx) return x;
+                              if (x.action === 'add_exercise') {
+                                const first = x.setBlocks?.[0] ?? {
+                                  type: 'work_set' as const,
+                                  sets: nextSets,
+                                  repRange: x.repRange || '8-12',
+                                  volumeFactor: 1,
+                                };
+                                return {
+                                  ...x,
+                                  setsDelta: Math.max(1, nextSets),
+                                  setBlocks: [{ ...first, sets: Math.max(1, nextSets) }],
+                                };
+                              }
+                              return { ...x, setsDelta: nextSets };
+                            })
+                          );
+                        }}
                         className="w-14 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-1 text-center text-xs font-semibold text-[var(--text)]"
                       />
                     </label>
 
                     {item.action === 'add_exercise' && (
                       <>
+                        <select
+                          value={item.setBlocks?.[0]?.type ?? 'work_set'}
+                          onChange={(e) => {
+                            const nextType = e.target.value as WorkoutSetType;
+                            const meta = WORKOUT_SET_TYPE_META[nextType];
+                            setItems((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      repRange: meta.defaultRepRange,
+                                      setBlocks: [
+                                        {
+                                          type: nextType,
+                                          sets: Math.max(1, x.setsDelta),
+                                          repRange: meta.defaultRepRange,
+                                          volumeFactor: meta.defaultVolumeFactor,
+                                        },
+                                      ],
+                                    }
+                                  : x
+                              )
+                            );
+                          }}
+                          className="rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-1 text-xs font-semibold text-[var(--text)] cursor-pointer"
+                        >
+                          {WORKOUT_SET_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {WORKOUT_SET_TYPE_META[t].label}
+                            </option>
+                          ))}
+                        </select>
+
                         <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                           <span>Reps</span>
                           <input
                             type="text"
                             value={item.repRange}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextRep = e.target.value;
                               setItems((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, repRange: e.target.value } : x
-                                )
-                              )
-                            }
-                            className="w-16 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-1 text-center text-xs text-[var(--text)]"
+                                prev.map((x, i) => {
+                                  if (i !== idx) return x;
+                                  const first = x.setBlocks?.[0] ?? {
+                                    type: 'work_set' as const,
+                                    sets: Math.max(1, x.setsDelta),
+                                    repRange: nextRep,
+                                    volumeFactor: 1,
+                                  };
+                                  return {
+                                    ...x,
+                                    repRange: nextRep,
+                                    setBlocks: [{ ...first, repRange: nextRep }],
+                                  };
+                                })
+                              );
+                            }}
+                            className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-1 text-center text-xs text-[var(--text)]"
                           />
                         </label>
 
@@ -553,7 +641,8 @@ export function VolumeLayersModal({
                 <ListOrdered className="h-3.5 w-3.5 text-[var(--primary)]" />
                 <span>
                   Prévia da ordem final em {activePrevSession.name} (
-                  {sessionPreview.reduce((s, e) => s + e.sets, 0)} séries)
+                  {Math.round(sessionPreview.reduce((s, e) => s + e.effectiveSets, 0) * 100) / 100}{' '}
+                  séries válidas)
                 </span>
               </div>
               <ol className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -575,7 +664,7 @@ export function VolumeLayersModal({
                       {ex.name}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
-                      {ex.sets}×{ex.repRange}
+                      {ex.effectiveSets}s ({ex.repRange})
                       {ex.fromCurrentLayer && (
                         <span className="ml-1 text-[var(--primary)]">novo</span>
                       )}

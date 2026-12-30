@@ -168,3 +168,20 @@ Para que novas pessoas clonando o projeto comecem com modelos genéricos limpos 
    - Remove as rotinas legadas específicas de migração de seeds pessoais (`upgradeLegacyPlaceholderSeeds`, `replaceWrong2024SplitsWithNov2026` e `consolidateCutting1DietProgressions`), deixando a inicialização limpa e idempotente.
 4. [apps/server/src/utils/weight.ts](../apps/server/src/utils/weight.ts) e [apps/server/src/__tests__/api.test.ts](../apps/server/src/__tests__/api.test.ts)
    - Higieniza exemplos de comentários e fixtures de teste para usar dados genéricos e validar os novos seeds iniciais.
+
+---
+
+## 7. Tipos de série e equivalência de volume em Treinos (Issue #18)
+
+Permite configurar técnicas de intensidade (`Work-set` como padrão, `Top Set`, `Back-off Set`, `Muscle Round`, `Cluster-Set`, `Rest-Pause`, `Drop-Set`, `Myo-Reps` e `Deadstop`), misturar múltiplos blocos de série no mesmo exercício e ponderar automaticamente o volume semanal com fator de equivalência ajustável:
+
+1. [packages/shared/src/workouts.ts](../packages/shared/src/workouts.ts) e [packages/shared/src/ai.ts](../packages/shared/src/ai.ts)
+   - Define `WorkoutSetType`, `WORKOUT_SET_TYPE_META` (fatores padrão: `1.0×` para Work-set/Top/Back-off/Deadstop, `2.0×` para Muscle Round/Cluster/Rest-Pause/Myo-Reps e `1.5×` para Drop-Set), `WorkoutSetBlock` e helpers compartilhados `resolveExerciseSetBlocks`, `computeExerciseEffectiveSets` e `computeExerciseRawSets`.
+2. [apps/server/src/db/migrations.ts](../apps/server/src/db/migrations.ts)
+   - Adiciona migração `010_workout_set_blocks` (aditiva: `set_blocks_json` em `workout_session_exercises` e `workout_layer_items`, mantendo compatibilidade retroativa com registros legados).
+3. [apps/server/src/utils/workoutVolume.ts](../apps/server/src/utils/workoutVolume.ts), [workoutsRepo.ts](../apps/server/src/repositories/workoutsRepo.ts), [workoutsService.ts](../apps/server/src/services/workoutsService.ts), [aiService.ts](../apps/server/src/services/aiService.ts) e [aiFormat.ts](../apps/server/src/utils/aiFormat.ts)
+   - Persiste e normaliza `setBlocks`, pondera o volume semanal direto/secundário por `sets × volumeFactor`, preserva blocos em camadas/duplicação e expõe técnicas + séries válidas equivalentes na API de IA (JSON e Markdown).
+4. [apps/web/src/lib/workoutLayers.ts](../apps/web/src/lib/workoutLayers.ts), [SessionModal.tsx](../apps/web/src/components/workouts/SessionModal.tsx), [WorkoutSessionsGrid.tsx](../apps/web/src/components/workouts/WorkoutSessionsGrid.tsx) e [VolumeLayersModal.tsx](../apps/web/src/components/workouts/VolumeLayersModal.tsx)
+   - Exercícios novos entram por padrão como 1 bloco `Work-set (1.0×)`; no modal de sessão é possível trocar a técnica, ajustar o fator `Equiv. ×` e adicionar blocos extras no mesmo exercício (`+ Tipo`); os cartões de sessão e a prévia de camadas exibem selos claros por técnica e a equivalência `= Xs`.
+5. [apps/server/src/__tests__/api.test.ts](../apps/server/src/__tests__/api.test.ts)
+   - Testa criação padrão (`work_set`), combinação de blocos no mesmo exercício (`1× Work-set + 1× Muscle Round`, `Top Set + Back-off`), override de fator (`Drop-Set 2.0×`), cálculo ponderado de volume, duplicação e saída Markdown da API de IA.
