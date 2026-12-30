@@ -18,7 +18,11 @@ import type {
 } from '@meu-espaco/shared';
 import type { Db } from '../db/index.js';
 import { withTransaction } from '../db/index.js';
-import { parseSetBlocksJson, serializeSetBlocksJson } from '../utils/workoutVolume.js';
+import {
+  parseOptionalSetBlocksJson,
+  parseSetBlocksJson,
+  serializeSetBlocksJson,
+} from '../utils/workoutVolume.js';
 
 export interface CreateWorkoutFolderRepoInput {
   id: string;
@@ -724,7 +728,7 @@ export class WorkoutsRepository {
         setBlocks:
           i.action === 'add_exercise'
             ? parseSetBlocksJson(i.set_blocks_json, Number(i.sets_delta), i.rep_range)
-            : [],
+            : parseOptionalSetBlocksJson(i.set_blocks_json),
         baseLoadKg: i.base_load_kg === null ? null : Number(i.base_load_kg),
         restSeconds: Number(i.rest_seconds),
         notes: i.notes,
@@ -762,7 +766,11 @@ export class WorkoutsRepository {
           item.exerciseId,
           item.setsDelta,
           item.repRange,
-          item.action === 'add_exercise' ? serializeSetBlocksJson(item.setBlocks) : null,
+          item.action === 'add_exercise'
+            ? serializeSetBlocksJson(item.setBlocks)
+            : item.setBlocks && item.setBlocks.length > 0
+              ? JSON.stringify(item.setBlocks)
+              : null,
           item.baseLoadKg,
           item.restSeconds,
           item.notes,
@@ -811,7 +819,11 @@ export class WorkoutsRepository {
             item.exerciseId,
             item.setsDelta,
             item.repRange,
-            item.action === 'add_exercise' ? serializeSetBlocksJson(item.setBlocks) : null,
+            item.action === 'add_exercise'
+            ? serializeSetBlocksJson(item.setBlocks)
+            : item.setBlocks && item.setBlocks.length > 0
+              ? JSON.stringify(item.setBlocks)
+              : null,
             item.baseLoadKg,
             item.restSeconds,
             item.notes,
@@ -901,7 +913,7 @@ export class WorkoutsRepository {
         setBlocks:
           i.action === 'add_exercise'
             ? parseSetBlocksJson(i.set_blocks_json, Number(i.sets_delta), i.rep_range)
-            : [],
+            : parseOptionalSetBlocksJson(i.set_blocks_json),
         baseLoadKg: i.base_load_kg === null ? null : Number(i.base_load_kg),
         restSeconds: Number(i.rest_seconds),
         notes: i.notes,

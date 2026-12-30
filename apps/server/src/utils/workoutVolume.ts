@@ -54,6 +54,83 @@ export function resolvePreservedSessionExerciseIds(
 }
 
 /**
+ * Faz o parse opcional de `set_blocks_json` para itens `add_sets`: retorna `[]`
+ * quando `null`/vazio (indicando modo delta ±N) ou os blocos validados quando preenchido
+ * (indicando substituição explícita de blocos/técnicas na camada).
+ */
+export function parseOptionalSetBlocksJson(
+  rawJson: string | null | undefined
+): WorkoutSetBlock[] {
+  if (!rawJson) return [];
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed
+        .map((item) => WorkoutSetBlockSchema.safeParse(item))
+        .filter((res) => res.success)
+        .map((res) => res.data);
+    }
+  } catch {
+    // ignora JSON inválido e volta para modo delta
+  }
+  return [];
+}
+
+/**
+ * Formata o resumo textual de `repRange` a partir dos blocos de série de um exercício.
+ */
+export function formatSetBlocksRepRange(blocks: WorkoutSetBlock[]): string {
+  if (blocks.length === 0) return '8-12';
+  if (blocks.length === 1) return blocks[0].repRange;
+  return blocks
+    .map((b) => `${b.sets}× ${WORKOUT_SET_TYPE_META[b.type].shortLabel}`)
+    .join(' + ');
+}
+
+/**
+ * Aplica um delta positivo ou negativo de séries (`setsDelta`) sobre os blocos de um
+ * exercício, priorizando `work_set` e removendo blocos zerados quando restarem outros,
+ * garantindo ao menos 1 série válida no exercício.
+ */
+export function applyDeltaToSetBlocks(
+  rawBlocks: WorkoutSetBlock[],
+  delta: number
+): WorkoutSetBlock[] {
+  const blocks = rawBlocks.map((b) => ({ ...b }));
+  if (blocks.length === 0) {
+    return [{ type: 'work_set', sets: Math.max(1, 1 + delta), repRange: '8-12', volumeFactor: 1 }];
+  }
+  if (delta === 0) return blocks;
+
+  if (delta > 0) {
+    const workIdx = blocks.findIndex((b) => b.type === 'work_set');
+    const targetIdx = workIdx >= 0 ? workIdx : 0;
+    blocks[targetIdx].sets = Math.min(30, blocks[targetIdx].sets + delta);
+    return blocks;
+  }
+
+  let remainingToRemove = Math.abs(delta);
+  const totalRaw = blocks.reduce((acc, b) => acc + b.sets, 0);
+  // Mantém no mínimo 1 série bruta no exercício
+  remainingToRemove = Math.min(remainingToRemove, Math.max(0, totalRaw - 1));
+
+  const orderedIndices = [
+    ...blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.type === 'work_set').map(({ i }) => i),
+    ...blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.type !== 'work_set').map(({ i }) => i),
+  ];
+
+  for (const idx of orderedIndices) {
+    if (remainingToRemove <= 0) break;
+    const take = Math.min(blocks[idx].sets, remainingToRemove);
+    blocks[idx].sets -= take;
+    remainingToRemove -= take;
+  }
+
+  const nonEmpty = blocks.filter((b) => b.sets > 0);
+  return nonEmpty.length > 0 ? nonEmpty : [{ ...blocks[0], sets: 1 }];
+}
+
+/**
  * Faz o parse seguro da coluna `set_blocks_json` do SQLite, retornando o fallback
  * padrão (`work_set` com fator 1.0×) quando nulo, vazio ou inválido.
  */
@@ -116,12 +193,7 @@ export function normalizeSetBlocksInput(
   });
 
   const totalRawSets = setBlocks.reduce((acc, b) => acc + b.sets, 0);
-  const repRange =
-    setBlocks.length === 1
-      ? setBlocks[0].repRange
-      : setBlocks
-          .map((b) => `${b.sets}× ${WORKOUT_SET_TYPE_META[b.type].shortLabel}`)
-          .join(' + ');
+  const repRange = formatSetBlocksRepRange(setBlocks);
 
   return {
     setBlocks,
@@ -207,12 +279,22 @@ export function applyVolumeLayersToPlan(
             ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
             : undefined);
         if (targetEx) {
-          const blocks = resolveExerciseSetBlocks(targetEx).map((b) => ({ ...b }));
-          const workIdx = blocks.findIndex((b) => b.type === 'work_set');
-          const adjustIdx = workIdx >= 0 ? workIdx : 0;
-          blocks[adjustIdx].sets = Math.max(1, blocks[adjustIdx].sets + item.setsDelta);
-          targetEx.setBlocks = blocks;
-          targetEx.sets = blocks.reduce((acc, b) => acc + b.sets, 0);
+          if (item.setBlocks && item.setBlocks.length > 0) {
+            const overrideBlocks = item.setBlocks.map((b) => ({ ...b }));
+            targetEx.setBlocks = overrideBlocks;
+            targetEx.sets = overrideBlocks.reduce((acc, b) => acc + b.sets, 0);
+            targetEx.repRange = formatSetBlocksRepRange(overrideBlocks);
+          } else {
+            const nextBlocks = applyDeltaToSetBlocks(
+              resolveExerciseSetBlocks(targetEx),
+              item.setsDelta
+            );
+            targetEx.setBlocks = nextBlocks;
+            targetEx.sets = nextBlocks.reduce((acc, b) => acc + b.sets, 0);
+            if (nextBlocks.length > 1 || targetEx.repRange.includes('+')) {
+              targetEx.repRange = formatSetBlocksRepRange(nextBlocks);
+            }
+          }
           if (item.notes) {
             targetEx.notes = targetEx.notes
               ? `${targetEx.notes} · [${layer.name}] ${item.notes}`
