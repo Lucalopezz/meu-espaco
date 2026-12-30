@@ -6,18 +6,12 @@ import {
   type UnifiedWeekOverview,
   type WeekDayKey,
 } from '@meu-espaco/shared';
-import { Columns2, Copy, Dumbbell, Layers, Plus, Utensils } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import {
-  computeLocalStats,
-  fmtDur,
-  fmtTime,
-  getTodayKey,
-  hexToRgba,
-  layoutBlocks,
-  parseMin,
-  snapMin,
-} from '../../lib/time';
+import { useCalendarGridPointer } from '../../hooks/useCalendarGridPointer';
+import { fmtDur, fmtTime, getTodayKey, layoutBlocks, parseMin } from '../../lib/time';
+import { CalendarBlockCard } from './CalendarBlockCard';
+import { CalendarColumnHeader } from './CalendarColumnHeader';
+import { CalendarMobileBar } from './CalendarMobileBar';
 
 export type CalendarSubView = 'compare' | 'week' | 'summary';
 
@@ -43,7 +37,7 @@ export interface MoveOrResizeBlockOptions {
   isCopy: boolean;
 }
 
-interface CalendarGridProps {
+export interface CalendarGridProps {
   state: CalendarState;
   subView: 'compare' | 'week';
   isDark: boolean;
@@ -58,6 +52,11 @@ interface CalendarGridProps {
   onOpenUnifiedDay: (dayKey: WeekDayKey) => void;
 }
 
+/**
+ * Grade horária interativa do Calendário (modos Comparar e Semana), compondo
+ * `CalendarMobileBar`, `CalendarColumnHeader`, `CalendarBlockCard` e o hook
+ * `useCalendarGridPointer` para manter o arquivo conciso.
+ */
 export function CalendarGrid({
   state,
   subView,
@@ -82,20 +81,10 @@ export function CalendarGrid({
   const [mobileMultiCol, setMobileMultiCol] = useState(false);
   const [mobileDayKey, setMobileDayKey] = useState<WeekDayKey>(todayKey);
   const [mobileRoutineId, setMobileRoutineId] = useState<string>('');
-
   const [nowMin, setNowMin] = useState(() => {
     const d = new Date();
     return d.getHours() * 60 + d.getMinutes();
   });
-
-  const [dragGhost, setDragGhost] = useState<{
-    colKey: string;
-    startMin: number;
-    endMin: number;
-    title: string;
-    isCopy: boolean;
-    draggingBlockId: string;
-  } | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
@@ -141,6 +130,15 @@ export function CalendarGrid({
     scrollRef.current.scrollTop = wakePx;
   }, [wakeMin, startH, hourH]);
 
+  const { dragGhost, handleBlockPointerDown, handleEmptyColClick } = useCalendarGridPointer({
+    startH,
+    endH,
+    hourH,
+    step,
+    onOpenBlockModal,
+    onMoveOrResizeBlock,
+  });
+
   const allCols: ActiveColumn[] =
     subView === 'week'
       ? WEEK_DAYS.flatMap((d) => {
@@ -157,235 +155,31 @@ export function CalendarGrid({
       : allCols.filter((c) => c.routine.id === mobileRoutineId).slice(0, 1)
     : allCols;
 
-  const findColumnElAtPoint = (clientX: number, clientY: number): HTMLElement | null => {
-    const els = document.querySelectorAll<HTMLElement>('.js-routine-col');
-    for (const el of els) {
-      const rect = el.getBoundingClientRect();
-      if (
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top - 40 &&
-        clientY <= rect.bottom + 40
-      ) {
-        return el;
-      }
-    }
-    return null;
-  };
-
-  const handleBlockPointerDown = (
-    e: React.PointerEvent,
-    col: ActiveColumn,
-    block: RoutineBlock,
-    resizeEdge: 'top' | 'bottom' | null
-  ) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.stopPropagation();
-
-    if (e.pointerType === 'touch' && !resizeEdge) {
-      let moved = false;
-      const sx = e.clientX;
-      const sy = e.clientY;
-      const onMove = (ev: PointerEvent) => {
-        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 10) moved = true;
-      };
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        if (!moved) onOpenBlockModal({ routineId: col.routine.id, block });
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      return;
-    }
-
-    e.preventDefault();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origStart = parseMin(block.start);
-    const origEnd = parseMin(block.end);
-    const duration = origEnd - origStart;
-    const minGrid = startH * 60;
-    const maxGrid = endH * 60;
-
-    let started = false;
-    let targetColKey = col.colKey;
-    let targetRoutineId = col.routine.id;
-    let previewStart = origStart;
-    let previewEnd = origEnd;
-    let isCopy = false;
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
-      if (!started && Math.hypot(dx, dy) < 5) return;
-      if (!started) {
-        started = true;
-        document.body.style.userSelect = 'none';
-      }
-
-      isCopy = ev.altKey && !resizeEdge;
-      const deltaMin = (dy / hourH) * 60;
-
-      if (resizeEdge === 'bottom') {
-        previewStart = origStart;
-        previewEnd = Math.min(maxGrid, Math.max(origStart + step, snapMin(origEnd + deltaMin, step)));
-      } else if (resizeEdge === 'top') {
-        previewEnd = origEnd;
-        previewStart = Math.max(minGrid, Math.min(origEnd - step, snapMin(origStart + deltaMin, step)));
-      } else {
-        const hoverCol = findColumnElAtPoint(ev.clientX, ev.clientY);
-        if (hoverCol) {
-          targetColKey = hoverCol.dataset.colKey || col.colKey;
-          targetRoutineId = hoverCol.dataset.routineId || col.routine.id;
-        }
-        let ns = snapMin(origStart + deltaMin, step);
-        ns = Math.max(minGrid, Math.min(maxGrid - duration, ns));
-        previewStart = ns;
-        previewEnd = ns + duration;
-      }
-
-      setDragGhost({
-        colKey: targetColKey,
-        startMin: previewStart,
-        endMin: previewEnd,
-        title: block.title,
-        isCopy,
-        draggingBlockId: block.id,
-      });
-    };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      document.body.style.userSelect = '';
-      setDragGhost(null);
-
-      if (!started) {
-        onOpenBlockModal({ routineId: col.routine.id, block });
-        return;
-      }
-
-      const changed =
-        previewStart !== origStart ||
-        previewEnd !== origEnd ||
-        targetRoutineId !== col.routine.id ||
-        isCopy;
-
-      if (changed) {
-        onMoveOrResizeBlock({
-          sourceRoutineId: col.routine.id,
-          targetRoutineId,
-          block,
-          newStart: fmtTime(previewStart),
-          newEnd: fmtTime(previewEnd),
-          isCopy,
-        });
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  };
-
-  const handleEmptyColClick = (e: React.MouseEvent<HTMLDivElement>, routineId: string) => {
-    if ((e.target as HTMLElement).closest('.cal-event-block')) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const y = e.clientY - rect.top;
-    const clickedMin = snapMin(startH * 60 + (y / hourH) * 60, step);
-    const endMin = Math.min(endH * 60, clickedMin + 60);
-    if (endMin > clickedMin) {
-      onOpenBlockModal({
-        routineId,
-        start: fmtTime(clickedMin),
-        end: fmtTime(endMin),
-      });
-    }
-  };
-
   const hours = Array.from({ length: totalHours }, (_, i) => startH + i);
   const minColWidth = singleColMobile ? 0 : subView === 'week' ? 205 : 260;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Mobile Day / Template Focus Selector */}
       {isMobile && (
-        <div className="no-print flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5">
-          <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto">
-            {subView === 'week'
-              ? WEEK_DAYS.map((d) => {
-                  const selected = !mobileMultiCol && mobileDayKey === d.key;
-                  const isToday = d.key === todayKey;
-                  return (
-                    <button
-                      key={d.key}
-                      type="button"
-                      onClick={() => {
-                        setMobileMultiCol(false);
-                        setMobileDayKey(d.key);
-                      }}
-                      className={`relative flex h-10 min-w-[52px] flex-col items-center justify-center rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
-                        selected
-                          ? 'border-[var(--primary)] bg-[var(--primary)] text-white shadow-xs'
-                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
-                      }`}
-                    >
-                      <span>{d.short}</span>
-                      {isToday && (
-                        <span
-                          className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
-                            selected ? 'bg-white' : 'bg-[var(--primary)]'
-                          }`}
-                        />
-                      )}
-                    </button>
-                  );
-                })
-              : compareList.map((rt) => {
-                  const selected = !mobileMultiCol && mobileRoutineId === rt.id;
-                  return (
-                    <button
-                      key={rt.id}
-                      type="button"
-                      onClick={() => {
-                        setMobileMultiCol(false);
-                        setMobileRoutineId(rt.id);
-                      }}
-                      className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition cursor-pointer ${
-                        selected
-                          ? 'border-[var(--primary)] bg-[var(--primary)] text-white shadow-xs'
-                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ background: selected ? '#fff' : rt.color || '#1a73e8' }}
-                      />
-                      <span>{rt.name}</span>
-                    </button>
-                  );
-                })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMobileMultiCol((v) => !v)}
-            title="Alternar entre 1 coluna e comparação lado a lado"
-            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
-              mobileMultiCol
-                ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]'
-                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Columns2 className="h-4 w-4" />
-            <span>{mobileMultiCol ? '1 dia' : 'Comparar'}</span>
-          </button>
-        </div>
+        <CalendarMobileBar
+          subView={subView}
+          todayKey={todayKey}
+          mobileMultiCol={mobileMultiCol}
+          mobileDayKey={mobileDayKey}
+          mobileRoutineId={mobileRoutineId}
+          compareList={compareList}
+          onSelectDay={(dayKey) => {
+            setMobileMultiCol(false);
+            setMobileDayKey(dayKey);
+          }}
+          onSelectRoutine={(routineId) => {
+            setMobileMultiCol(false);
+            setMobileRoutineId(routineId);
+          }}
+          onToggleMultiCol={() => setMobileMultiCol((v) => !v)}
+        />
       )}
 
-      {/* Desktop Week draggable template tray */}
       {subView === 'week' && !isMobile && (
         <div className="no-print flex flex-wrap items-center gap-2.5 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-2.5">
           <span className="text-xs font-medium text-[var(--text-secondary)]">
@@ -411,9 +205,7 @@ export function CalendarGrid({
         </div>
       )}
 
-      {/* Scrollable grid container */}
       <div ref={scrollRef} className="print-cal-scroll flex-1 overflow-auto bg-[var(--bg-elevated)]">
-        {/* Sticky columns header */}
         <div
           className="sticky top-0 z-20 flex border-b border-[var(--border)] bg-[var(--bg-subtle)]"
           style={
@@ -429,159 +221,26 @@ export function CalendarGrid({
             Hora
           </div>
 
-          {cols.map((col) => {
-            const rt = col.routine;
-            const stats = computeLocalStats(rt, state.settings);
-            const isToday = col.weekDay?.key === todayKey;
-            const isHoverTpl = col.weekDay && dragOverDayKey === col.weekDay.key;
-            const dayInt = col.weekDay ? integrationMap.get(col.weekDay.key) : null;
-            const segs = Object.entries(stats.byCategory).sort((a, b) => b[1] - a[1]);
-
-            return (
-              <div
-                key={col.colKey}
-                data-week-day={col.weekDay?.key}
-                className={`js-week-drop-zone flex flex-1 flex-col gap-2 border-r border-[var(--border)] px-3 py-3 transition ${
-                  isToday ? 'bg-[var(--primary-soft)]/45' : ''
-                } ${isHoverTpl ? 'ring-2 ring-inset ring-[var(--primary)] bg-[var(--primary-soft)]' : ''}`}
-                style={{
-                  minWidth: singleColMobile ? 0 : minColWidth,
-                  borderTop: `4px solid ${rt.color || '#1a73e8'}`,
-                }}
-              >
-                {col.weekDay ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-[var(--text)]">
-                          {col.weekDay.label}
-                        </span>
-                        {isToday && (
-                          <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
-                            HOJE
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenUnifiedDay(col.weekDay!.key)}
-                        title="Abrir visão unificada do dia (Rotina + Treino + Dieta)"
-                        className="no-print inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Layers className="h-3.5 w-3.5" />
-                        <span>Resumo do dia</span>
-                      </button>
-                    </div>
-
-                    <select
-                      value={rt.id}
-                      onChange={(e) => onSelectWeekRoutine(col.weekDay!.key, e.target.value)}
-                      className="no-print min-h-[38px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-sm font-medium text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
-                    >
-                      {state.routines.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="print-only text-[10px] font-semibold">{rt.name}</div>
-
-                    {/* Integrated Workout & Diet quick pills */}
-                    {dayInt && (
-                      <div className="no-print flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenUnifiedDay(col.weekDay!.key)}
-                          className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-                            dayInt.workoutSessionName
-                              ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                              : 'bg-[var(--bg-hover)] text-[var(--text-muted)]'
-                          }`}
-                          title={dayInt.workoutSessionName || 'Sem treino vinculado'}
-                        >
-                          <Dumbbell className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{dayInt.workoutSessionName || 'Descanso'}</span>
-                        </button>
-                        {dayInt.dietTemplateName && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenUnifiedDay(col.weekDay!.key)}
-                            className="inline-flex max-w-full items-center gap-1.5 truncate rounded-lg bg-[var(--warn-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--warn)] cursor-pointer"
-                            title={`${dayInt.dietTemplateName} (${dayInt.dietKcal} kcal)`}
-                          >
-                            <Utensils className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{dayInt.dietKcal} kcal</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-[var(--text)]" title={rt.name}>
-                        {rt.name}
-                      </h3>
-                      <p
-                        className="truncate text-xs text-[var(--text-secondary)]"
-                        title={rt.subtitle}
-                      >
-                        {rt.subtitle || '\u00A0'}
-                      </p>
-                    </div>
-                    <div className="no-print flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenBlockModal({ routineId: rt.id, start: '08:00', end: '09:00' })
-                        }
-                        title="Adicionar bloco"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] cursor-pointer"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDuplicateRoutine(rt.id)}
-                        title="Duplicar rotina para comparar"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] cursor-pointer"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Stacked mini bar */}
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--border-light)]">
-                  {segs.map(([catId, mins]) => {
-                    const cat = catMap.get(catId) ?? { id: catId, name: catId, color: '#1a73e8' };
-                    const pct =
-                      stats.wakeMinutes > 0 ? Math.min(100, (mins / stats.wakeMinutes) * 100) : 0;
-                    return (
-                      <div
-                        key={catId}
-                        style={{ width: `${pct.toFixed(1)}%`, background: cat.color }}
-                        title={`${cat.name}: ${fmtDur(mins)}`}
-                      />
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] tabular-nums">
-                  <span>
-                    Ocupado: <strong className="text-[var(--text)]">{fmtDur(stats.totalMinutes)}</strong>
-                  </span>
-                  <span>
-                    Livre: <strong className="text-[var(--success)]">{fmtDur(stats.freeMinutes)}</strong>
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+          {cols.map((col) => (
+            <CalendarColumnHeader
+              key={col.colKey}
+              col={col}
+              settings={state.settings}
+              routines={state.routines}
+              catMap={catMap}
+              todayKey={todayKey}
+              isHoverTpl={Boolean(col.weekDay && dragOverDayKey === col.weekDay.key)}
+              dayIntegration={col.weekDay ? (integrationMap.get(col.weekDay.key) ?? null) : null}
+              minColWidth={minColWidth}
+              singleColMobile={singleColMobile}
+              onSelectWeekRoutine={onSelectWeekRoutine}
+              onOpenBlockModal={onOpenBlockModal}
+              onDuplicateRoutine={onDuplicateRoutine}
+              onOpenUnifiedDay={onOpenUnifiedDay}
+            />
+          ))}
         </div>
 
-        {/* Grid Body */}
         <div
           className="relative flex"
           style={
@@ -590,7 +249,6 @@ export function CalendarGrid({
               : { minWidth: `calc(var(--gutter-w) + ${cols.length * minColWidth}px)` }
           }
         >
-          {/* Time Gutter */}
           <div
             className="shrink-0 border-r border-[var(--border)] bg-[var(--bg-subtle)]/50"
             style={{ width: 'var(--gutter-w)', height: `calc(${totalHours} * var(--hour-h))` }}
@@ -602,11 +260,10 @@ export function CalendarGrid({
             ))}
           </div>
 
-          {/* Columns */}
           {cols.map((col) => {
             const rt = col.routine;
             const laidOut = layoutBlocks(rt.blocks);
-            const isHoverTpl = col.weekDay && dragOverDayKey === col.weekDay.key;
+            const isHoverTpl = Boolean(col.weekDay && dragOverDayKey === col.weekDay.key);
 
             return (
               <div
@@ -627,7 +284,6 @@ export function CalendarGrid({
                   <div key={h} className="cal-hour-slot" />
                 ))}
 
-                {/* Wake / Sleep boundary markers */}
                 {wakeMin >= startH * 60 && wakeMin <= endH * 60 && (
                   <div
                     className="pointer-events-none absolute inset-x-0 z-[2] border-t border-dashed border-[var(--text-muted)]/50"
@@ -638,6 +294,7 @@ export function CalendarGrid({
                     </span>
                   </div>
                 )}
+
                 {sleepMin >= startH * 60 && sleepMin <= endH * 60 && (
                   <div
                     className="pointer-events-none absolute inset-x-0 z-[2] border-t border-dashed border-[var(--text-muted)]/50"
@@ -649,7 +306,6 @@ export function CalendarGrid({
                   </div>
                 )}
 
-                {/* Current time red line */}
                 {nowMin >= startH * 60 && nowMin <= endH * 60 && (
                   <div
                     className="cal-now-line pointer-events-none absolute inset-x-0 z-20 flex items-center"
@@ -660,76 +316,26 @@ export function CalendarGrid({
                   </div>
                 )}
 
-                {/* Event blocks */}
-                {laidOut.map((item) => {
-                  const blk = item.block;
-                  const cat = catMap.get(blk.categoryId) ?? {
-                    id: blk.categoryId,
-                    name: 'Pessoal',
-                    color: '#1a73e8',
-                  };
-                  const clampedStart = Math.max(item.start, startH * 60);
-                  const clampedEnd = Math.min(item.end, endH * 60);
-                  if (clampedEnd <= clampedStart) return null;
-
-                  const startHrs = (clampedStart - startH * 60) / 60;
-                  const durHrs = (clampedEnd - clampedStart) / 60;
-                  const heightPx = Math.max(22, durHrs * hourH - 2);
-                  const dur = item.end - item.start;
-                  const widthPct = 100 / item.colCount;
-                  const leftPct = item.col * widthPct;
-                  const isDragging = dragGhost?.draggingBlockId === blk.id;
-
-                  return (
-                    <div
-                      key={blk.id}
-                      onPointerDown={(e) => handleBlockPointerDown(e, col, blk, null)}
-                      className={`cal-event-block ${blk.optional ? 'is-optional' : ''} ${
-                        isDragging ? 'is-dragging' : ''
-                      }`}
-                      style={
-                        {
-                          top: `calc(${startHrs} * var(--hour-h) + 1px)`,
-                          height: `max(22px, calc(${durHrs} * var(--hour-h) - 2px))`,
-                          left: `calc(${leftPct}% + 4px)`,
-                          width: `calc(${widthPct}% - 8px)`,
-                          '--blk-accent': cat.color,
-                          '--blk-bg': hexToRgba(cat.color, isDark ? 0.26 : 0.14),
-                          '--blk-border': hexToRgba(cat.color, isDark ? 0.48 : 0.32),
-                          '--blk-text': isDark ? '#f1f4f9' : '#161d26',
-                        } as React.CSSProperties
+                {laidOut.map((item) => (
+                  <CalendarBlockCard
+                    key={item.block.id}
+                    item={item}
+                    category={
+                      catMap.get(item.block.categoryId) ?? {
+                        id: item.block.categoryId,
+                        name: 'Pessoal',
+                        color: '#1a73e8',
                       }
-                    >
-                      <div
-                        className="cal-resize-handle top"
-                        onPointerDown={(e) => handleBlockPointerDown(e, col, blk, 'top')}
-                      />
-                      <div className="truncate text-[13px] font-semibold leading-snug">
-                        {blk.title}
-                      </div>
-                      {heightPx >= 32 && (
-                        <div className="truncate text-[11.5px] opacity-80 tabular-nums">
-                          {blk.start}–{blk.end}
-                          {heightPx >= 42 ? ` (${fmtDur(dur)})` : ''}
-                        </div>
-                      )}
-                      {heightPx >= 58 && blk.optional && (
-                        <span className="mt-0.5 inline-block rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                          Opcional
-                        </span>
-                      )}
-                      {heightPx >= 76 && blk.notes && (
-                        <div className="mt-1 line-clamp-2 text-[11.5px] opacity-75">{blk.notes}</div>
-                      )}
-                      <div
-                        className="cal-resize-handle bottom"
-                        onPointerDown={(e) => handleBlockPointerDown(e, col, blk, 'bottom')}
-                      />
-                    </div>
-                  );
-                })}
+                    }
+                    startH={startH}
+                    endH={endH}
+                    hourH={hourH}
+                    isDark={isDark}
+                    isDragging={dragGhost?.draggingBlockId === item.block.id}
+                    onPointerDown={(e, blk, edge) => handleBlockPointerDown(e, col, blk, edge)}
+                  />
+                ))}
 
-                {/* Drag Ghost */}
                 {dragGhost && dragGhost.colKey === col.colKey && (
                   <div
                     className="cal-drag-ghost"
@@ -749,7 +355,6 @@ export function CalendarGrid({
                   </div>
                 )}
 
-                {/* Template drop banner */}
                 {isHoverTpl && dragRoutinePreview && col.weekDay && (
                   <div className="pointer-events-none sticky top-16 z-30 mx-2 rounded-xl border-2 border-[var(--primary)] bg-[var(--bg-elevated)]/95 p-3 text-center text-sm font-semibold text-[var(--primary)] shadow-lg">
                     Soltar para aplicar "{dragRoutinePreview.name}" em {col.weekDay.label}
