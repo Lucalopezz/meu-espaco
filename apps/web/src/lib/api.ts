@@ -6,7 +6,9 @@ import type {
   AuthSessionResponse,
   AuthSetupInput,
   AuthStatusResponse,
+  BodyCheckinsResponse,
   CalendarSettings,
+  CheckinPhoto,
   CalendarState,
   CreateDietFolderInput,
   CreateDietProgressionInput,
@@ -35,6 +37,7 @@ import type {
   Routine,
   UnifiedDayView,
   UnifiedWeekOverview,
+  UpdateCheckinPhotoInput,
   UpdateDietFolderInput,
   UpdateDietTemplateInput,
   UpdateExerciseInput,
@@ -52,6 +55,7 @@ import type {
   UpdateWorkoutLayerInput,
   UpdateWorkoutPlanInput,
   UpdateWorkoutSessionInput,
+  UploadCheckinPhotoInput,
   UserNote,
   UserProfile,
   WeekDayKey,
@@ -439,8 +443,26 @@ export const notesApi = {
     }),
 };
 
+export const checkinsApi = {
+  list: () => api<BodyCheckinsResponse>('/api/profile/checkins'),
+  uploadPhoto: (payload: UploadCheckinPhotoInput) =>
+    api<CheckinPhoto>('/api/profile/checkins/photos?source=ui', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updatePhoto: (id: string, payload: UpdateCheckinPhotoInput) =>
+    api<CheckinPhoto>(`/api/profile/checkins/photos/${id}?source=ui`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deletePhoto: (id: string) =>
+    api<DeletedResponse>(`/api/profile/checkins/photos/${id}?source=ui`, {
+      method: 'DELETE',
+    }),
+};
+
 export interface LiveSyncEvent {
-  module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes';
+  module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes' | 'checkins';
   source: string;
   updatedAt: string;
 }
