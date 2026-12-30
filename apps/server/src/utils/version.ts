@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const SEMVER_REGEX = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const GITHUB_CACHE_TTL_MS = 60 * 60 * 1000;
+const GITHUB_ERROR_CACHE_TTL_MS = 5 * 60 * 1000;
 const GITHUB_FETCH_TIMEOUT_MS = 3000;
 
 export interface AppVersionInfo {
@@ -122,22 +123,42 @@ export function resolveLocalAppVersion(workspaceRoot: string, envVersion?: strin
 }
 
 /**
- * Consulta a última release publicada no GitHub (com cache em memória de 1h e timeout curto),
- * retornando `null` silenciosamente caso o servidor esteja offline ou sem acesso externo.
+ * Consulta a última release publicada no GitHub sem sofrer rate-limit da REST API,
+ * lendo o cabeçalho `Location` do redirecionamento `/releases/latest` (com fallback
+ * para `api.github.com`) e cache em memória.
  */
 async function fetchLatestGithubRelease(
   githubRepo: string,
   fetchImpl: typeof fetch
 ): Promise<string | null> {
   const now = Date.now();
-  if (
-    githubReleaseCache &&
-    githubReleaseCache.repo === githubRepo &&
-    now - githubReleaseCache.fetchedAt < GITHUB_CACHE_TTL_MS
-  ) {
-    return githubReleaseCache.version;
+  if (githubReleaseCache && githubReleaseCache.repo === githubRepo) {
+    const ttl = githubReleaseCache.version ? GITHUB_CACHE_TTL_MS : GITHUB_ERROR_CACHE_TTL_MS;
+    if (now - githubReleaseCache.fetchedAt < ttl) {
+      return githubReleaseCache.version;
+    }
   }
 
+  // 1. Tenta o redirect público `/releases/latest` (sem rate-limit de 60 req/h da API)
+  try {
+    const res = await fetchImpl(`https://github.com/${githubRepo}/releases/latest`, {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'User-Agent': 'meu-espaco-server' },
+      signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+    });
+    const location = res.headers.get('location') || res.url || '';
+    const tagMatch = location.match(/\/releases\/tag\/([^/?#]+)/);
+    const normalized = normalizeSemver(tagMatch?.[1]);
+    if (normalized) {
+      githubReleaseCache = { repo: githubRepo, version: normalized, fetchedAt: now };
+      return normalized;
+    }
+  } catch {
+    // Segue para fallback na API REST
+  }
+
+  // 2. Fallback: API REST oficial do GitHub
   try {
     const res = await fetchImpl(`https://api.github.com/repos/${githubRepo}/releases/latest`, {
       headers: {
