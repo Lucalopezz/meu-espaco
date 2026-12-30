@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RoutineSchema, WeekDayKeySchema } from './calendar.js';
-import { DietTemplateSchema, NutritionGoalsSchema } from './diet.js';
-import { WorkoutSessionSchema } from './workouts.js';
+import { DietTemplateSchema, NutritionGoalsSchema } from './diet/index.js';
+import { WorkoutSessionSchema } from './workouts/index.js';
 
 export const WeekDayIntegrationSchema = z.object({
   dayKey: WeekDayKeySchema,

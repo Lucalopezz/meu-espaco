@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NutritionGoalsSchema } from './diet.js';
+import { NutritionGoalsSchema } from './diet/index.js';
 
 export const BiologicalSexSchema = z.enum(['male', 'female']);
 export type BiologicalSex = z.infer<typeof BiologicalSexSchema>;
