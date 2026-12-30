@@ -1088,15 +1088,16 @@ export function VolumeLayersModal({
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t border-[var(--border-light)] pt-3">
+        <div className="sticky -bottom-5 -mx-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-light)] bg-[var(--bg-elevated)] px-5 py-3">
           <div>
             {isEdit && layer && onDelete && (
               <button
                 type="button"
                 onClick={() => void onDelete(layer.id).then(onClose)}
-                className="rounded-xl px-3 py-2 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)]/50 px-3 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
               >
-                Excluir camada
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Excluir camada</span>
               </button>
             )}
           </div>

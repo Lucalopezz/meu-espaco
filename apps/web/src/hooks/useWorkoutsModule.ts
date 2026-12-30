@@ -257,14 +257,18 @@ export function useWorkoutsModule({ syncTick }: UseWorkoutsModuleOptions) {
     async (layerId: string) => {
       try {
         await workoutsApi.deleteLayer(layerId);
-        if (viewedLayerId === layerId) setViewedLayerId(null);
+        if (viewedLayerId === layerId) {
+          const sorted = [...(activePlan?.layers ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+          const idx = sorted.findIndex((l) => l.id === layerId);
+          setViewedLayerId(idx > 0 ? sorted[idx - 1].id : null);
+        }
         await loadAll();
         toast('Camada de volume excluída');
       } catch (err) {
         toast((err as Error).message, 'error');
       }
     },
-    [loadAll, toast, viewedLayerId]
+    [activePlan, loadAll, toast, viewedLayerId]
   );
 
   const handleSyncToCalendar = useCallback(
