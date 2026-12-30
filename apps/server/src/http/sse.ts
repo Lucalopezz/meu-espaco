@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 export interface SseEventPayload {
-  module: 'calendar' | 'workouts' | 'diet' | 'integration';
+  module: 'calendar' | 'workouts' | 'diet' | 'integration' | 'notes';
   source: string;
   updatedAt: string;
 }
