@@ -5,27 +5,27 @@
 O **Meu Espaço** é um hub pessoal self-hosted para home lab que integra quatro módulos em um único aplicativo web responsivo (desktop e celular):
 
 1. **Calendário & Rotinas**: templates de dias (treino, cardio, descanso, estudo), comparação lado a lado, planejamento semanal, banco de tarefas arrastáveis, resumo e impressão A4 paisagem.
-2. **Treinos**: planos e divisões semanais, marcação de treino **Vigente**, camadas de escalabilidade de volume, sessões, catálogo offline de exercícios, cálculo de volume semanal **Total Fracionado** (`1.0×` primário + `0.5×` secundário) e **Só Direto** (`1.0×`), faixas alvo editáveis por grupamento e comparação seletiva entre divisões.
-3. **Dieta & Nutrição**: templates de dieta (com marcação **Vigente**), refeições com opções equivalentes/substitutivas, timeline de progressões com restauração, busca instantânea offline via SQLite FTS5 na Tabela TACO (4ª Ed., 597 alimentos) + alimentos complementares com fonte oficial citada (TBCA USP / rótulo do fabricante), receitas/marmitas compostas, metas por kg corporal, comparador de dietas e tabela de substituições automáticas.
+2. **Treinos**: pastas de 1 nível, planos e divisões semanais, pré-visualização segura com botão explícito **Marcar como ativo**, camadas de escalabilidade de volume (com adição/remoção de séries `±N`, customização de blocos por camada e re-vínculo de órfãos), 9 tipos de série com equivalência ponderada (`Work-set`, `Top Set`, `Back-off`, `Deadstop`, `Drop-Set`, `Muscle Round`, `Cluster-Set`, `Rest-Pause`, `Myo-Reps`), sessões, catálogo offline de exercícios (138 itens), cálculo de volume semanal **Total Fracionado** (`1.0×` primário + `0.5×` secundário) e **Só Direto** (`1.0×`), faixas alvo editáveis por grupamento e comparação seletiva entre divisões.
+3. **Dieta & Nutrição**: pastas de 1 nível, templates de dieta com pré-visualização segura e ativação explícita (**Marcar como ativo**), refeições com opções equivalentes/substitutivas, timeline de progressões com restauração, busca instantânea offline via SQLite FTS5 na Tabela TACO (4ª Ed., 597 alimentos) + alimentos complementares com fonte oficial citada (TBCA USP / rótulo do fabricante), receitas/marmitas compostas, metas por kg corporal, comparador de dietas e tabela de substituições automáticas.
 4. **Perfil Corporal & Monitoramento de Peso**: cálculo de gasto energético via fórmula de Mifflin-St Jeor como fonte única da verdade, registro diário de peso (com jejum, observações e importação em lote) e gráfico interativo de evolução/média móvel de 7 dias.
 
 Consulte [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/BACKUP_GDRIVE.md](docs/BACKUP_GDRIVE.md), [docs/REVIEW_GUIDE.md](docs/REVIEW_GUIDE.md) e [docs/versionamento.md](docs/versionamento.md) conforme a tarefa.
 
 ## Arquitetura do monorepo
 
-- **`packages/shared`**: contratos TypeScript e schemas Zod compartilhados entre backend e frontend (`calendar.ts`, `workouts.ts`, `diet.ts`, `profile.ts`, `integration.ts`, `ai.ts`). Toda definição de tipo de entrada (`*Input`), filtro (`*Filters`, `*Options`) e DTO de domínio vive aqui.
+- **`packages/shared`**: contratos TypeScript e schemas Zod compartilhados entre backend e frontend (`calendar.ts`, `workouts/` modularizado em `setTypes.ts`, `exercises.ts`, `plans.ts`, `layers.ts`, `inputs.ts` + barrel `index.ts`, `diet/` modularizado em `foods.ts`, `goals.ts`, `meals.ts`, `templates.ts` + barrel `index.ts`, `profile.ts`, `integration.ts`, `ai.ts`). Toda definição de tipo de entrada (`*Input`), filtro (`*Filters`, `*Options`) e DTO de domínio vive aqui.
 - **`apps/server`**: API HTTP nativa em Node 24 + TypeScript + SQLite (`node:sqlite`, WAL, FTS5) + SSE (`/api/events`), organizada em camadas estritas:
   - `src/routes/`: registro declarativo de rotas HTTP.
   - `src/controllers/`: parsing/validação de entrada com Zod (`parseBody`), delegação ao service, emissão SSE e resposta HTTP.
   - `src/services/`: regras de negócio e orquestração entre repositórios. **Cada arquivo `*Service.ts` deve conter apenas a classe `*Service`**, sem funções utilitárias soltas no topo.
   - `src/utils/`: funções puras, parsers de horário/data, cálculos de estatísticas, volume semanal, gasto energético, peso, hidratação/cálculo nutricional, formatadores (ex.: Markdown) e helpers FTS5 (`time.ts`, `calendar.ts`, `workoutVolume.ts`, `nutrition.ts`, `energy.ts`, `weight.ts`, `aiFormat.ts`, `fts.ts`).
-  - `src/repositories/`: acesso exclusivo ao SQLite (queries, transações e mapeamento de linhas).
+  - `src/repositories/`: acesso exclusivo ao SQLite (queries, transações e mapeamento de linhas), decomposto por agregado seguindo SOLID (`calendar/`, `workouts/`, `diet/`, `profileRepo.ts`, `integrationRepo.ts`), com contrato enxuto `NutritionGoalsStore` (ISP) para desacoplar `ProfileService`.
   - `src/http/`: infraestrutura HTTP (`router.ts`, `errors.ts`, `sse.ts`, `utils.ts`).
   - `src/db/`: conexão, migrações, backup `VACUUM INTO`, importação legada e seeds idempotentes.
 - **`apps/web`**: SPA em React 19 + TypeScript + Vite + Tailwind CSS v4 + Radix Dialog, servida em produção pelo próprio servidor Node, organizada por responsabilidade:
-  - `src/hooks/`: custom hooks que concentram estado, chamadas de API, efeitos de sincronização e handlers (`useCalendarModule.ts`, `useWorkoutsModule.ts`, `useDietModule.ts`, `useEnergyProfile.ts`, `useWeightTracker.ts`).
+  - `src/hooks/`: custom hooks que concentram estado, chamadas de API, efeitos de sincronização e handlers (`useCalendarModule.ts`, `useWorkoutsModule.ts`, `useDietModule.ts`, `useEnergyProfile.ts`, `useWeightTracker.ts`, além de hooks especializados de interação/rascunho).
   - `src/lib/`: cliente HTTP (`api.ts`) e funções puras de formatação, cálculo, gráfico e utilitários (`time.ts`, `energy.ts`, `weightChart.ts`, `workoutLayers.ts`, `workoutVolumeMeta.ts`, `dietHelpers.ts`, `clipboard.ts`).
-  - `src/components/<modulo>/`: componentes visuais coesos (`calendar/`, `workouts/`, `diet/`, `profile/`, `ui/`) seguindo rigorosamente o padrão de **um componente/página por arquivo**.
+  - `src/components/<modulo>/`: componentes visuais coesos (`calendar/`, `workouts/`, `diet/`, `profile/`, `ui/`) seguindo rigorosamente o padrão de **um componente/página por arquivo**, extraindo blocos repetidos em subcomponentes reutilizáveis e evitando arquivos monolíticos.
 - **Infraestrutura**: Docker multi-stage (`Dockerfile` + `Dockerfile.backup` + `docker-compose.yml`), rodando na porta `8095` com persistência em `./data:/app/data` e container sidecar `meu-espaco-backup` para backup diário automático no Google Drive via `rclone`.
 
 ## Escolhas do produto e domínio
