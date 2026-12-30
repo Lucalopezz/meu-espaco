@@ -14,8 +14,25 @@ const WorkoutsModule = lazy(() =>
 const DietModule = lazy(() =>
   import('./components/diet/DietModule').then((m) => ({ default: m.DietModule }))
 );
+const KnowledgeModule = lazy(() =>
+  import('./components/knowledge/KnowledgeModule').then((m) => ({ default: m.KnowledgeModule }))
+);
 
-type MainTab = 'calendar' | 'workouts' | 'diet';
+type MainTab = 'calendar' | 'workouts' | 'diet' | 'knowledge';
+
+/**
+ * Interpreta o hash inicial da URL para restaurar a aba ativa e, quando aplicável,
+ * o slug do artigo aberto na Biblioteca & Teoria.
+ */
+function parseInitialHash(): { tab: MainTab; slug: string | null } {
+  const hash = window.location.hash.replace(/^#/, '');
+  if (hash === 'workouts' || hash === 'diet') return { tab: hash, slug: null };
+  if (hash === 'knowledge' || hash === 'teoria') return { tab: 'knowledge', slug: null };
+  if (hash.startsWith('knowledge/')) {
+    return { tab: 'knowledge', slug: hash.slice('knowledge/'.length) || null };
+  }
+  return { tab: 'calendar', slug: null };
+}
 
 const NAV_ITEMS = [
   { key: 'calendar', label: 'Calendário', icon: CalendarDays },
@@ -25,11 +42,9 @@ const NAV_ITEMS = [
 
 export function App() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<MainTab>(() => {
-    const hash = window.location.hash.replace('#', '');
-    if (hash === 'workouts' || hash === 'diet') return hash;
-    return 'calendar';
-  });
+  const initialRoute = parseInitialHash();
+  const [activeTab, setActiveTab] = useState<MainTab>(initialRoute.tab);
+  const [knowledgeSlug, setKnowledgeSlug] = useState<string | null>(initialRoute.slug);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('meu_espaco_theme') || localStorage.getItem('rotinas_theme');
@@ -49,7 +64,16 @@ export function App() {
 
   const handleTabChange = (tab: MainTab) => {
     setActiveTab(tab);
-    window.history.replaceState(null, '', `#${tab}`);
+    if (tab === 'knowledge') {
+      window.history.replaceState(null, '', knowledgeSlug ? `#knowledge/${knowledgeSlug}` : '#knowledge');
+    } else {
+      window.history.replaceState(null, '', `#${tab}`);
+    }
+  };
+
+  const handleKnowledgeSlugChange = (slug: string | null) => {
+    setKnowledgeSlug(slug);
+    window.history.replaceState(null, '', slug ? `#knowledge/${slug}` : '#knowledge');
   };
 
   const handleSyncEvent = useCallback(
@@ -131,6 +155,12 @@ export function App() {
           <ProfileMenu
             onOpenWeight={() => setWeightOpen(true)}
             onOpenEnergyProfile={() => setProfileOpen(true)}
+            onOpenKnowledge={() => {
+              setKnowledgeSlug(null);
+              setActiveTab('knowledge');
+              window.history.replaceState(null, '', '#knowledge');
+            }}
+            knowledgeActive={activeTab === 'knowledge'}
           />
           <button
             type="button"
@@ -168,6 +198,12 @@ export function App() {
           )}
           {activeTab === 'workouts' && <WorkoutsModule syncTick={syncTicks.workouts} />}
           {activeTab === 'diet' && <DietModule syncTick={syncTicks.diet} />}
+          {activeTab === 'knowledge' && (
+            <KnowledgeModule
+              initialSlug={knowledgeSlug}
+              onSlugChange={handleKnowledgeSlugChange}
+            />
+          )}
         </Suspense>
       </div>
 
