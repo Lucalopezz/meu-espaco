@@ -52,11 +52,20 @@ describe('Unit — Resolução de versão sincronizada com GitHub Releases', () 
     try {
       fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ version: '1.9.0' }));
 
-      const mockFetch = (async () =>
-        new Response(JSON.stringify({ tag_name: 'v1.11.0' }), {
+      const mockFetch = (async (url: string | URL) => {
+        if (String(url).includes('github.com/Lucalopezz/meu-espaco/releases/latest')) {
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location: 'https://github.com/Lucalopezz/meu-espaco/releases/tag/v1.11.0',
+            },
+          });
+        }
+        return new Response(JSON.stringify({ tag_name: 'v1.11.0' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
-        })) as unknown as typeof fetch;
+        });
+      }) as unknown as typeof fetch;
 
       const info = await resolveAppVersionInfo({
         workspaceRoot: tmp,
