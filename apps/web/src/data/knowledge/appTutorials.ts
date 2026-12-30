@@ -1,0 +1,191 @@
+import type { KnowledgeArticle } from './types';
+
+export const APP_TUTORIALS_ARTICLES: KnowledgeArticle[] = [
+  {
+    id: 'art-tutorial-tdee-peso-dieta',
+    slug: 'tutorial-tdee-peso-e-dieta-no-app',
+    title: 'Tutorial prático: como calcular TDEE, definir déficit/superávit e montar sua dieta no Meu Espaço',
+    subtitle:
+      'Passo a passo ilustrado com telas do aplicativo para configurar Mifflin-St Jeor, usar a média móvel de 7 dias do peso e montar refeições com equivalentes na Tabela TACO.',
+    category: 'tutoriais',
+    readingMinutes: 8,
+    tags: ['Tutorial', 'TDEE', 'Mifflin-St Jeor', 'Dieta TACO', 'Peso'],
+    featured: true,
+    keyTakeaways: [
+      'O Perfil (Mifflin-St Jeor) é a fonte única da verdade: ao salvar seus dados e aplicar a sugestão de objetivo, as metas de calorias e g/kg da aba Dieta se atualizam automaticamente.',
+      'Use o Monitoramento de peso para acompanhar a Média de 7 dias antes de ajustar sua dieta — cada nova pesagem também pode sincronizar automaticamente seu peso corporal.',
+      'Na aba Dieta, use opções equivalentes dentro da mesma refeição para variar o cardápio sem somar calorias duplicadas, e registre cada corte/aporte na Timeline de progressões.',
+    ],
+    blocks: [
+      { type: 'heading', title: 'Passo 1 — Calcule seu GET (TDEE) e defina seu objetivo no Perfil' },
+      {
+        type: 'paragraph',
+        text: 'No canto superior direito do aplicativo, clique em Perfil → Gasto energético e metas. Preencha sexo biológico, idade, altura e peso atual para o sistema calcular automaticamente sua Taxa Metabólica Basal (TMB) pela fórmula de Mifflin-St Jeor.',
+      },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Informe seus treinos/semana, cardios/semana e média de passos diários para receber uma recomendação automática de Fator de Atividade (ou clique direto em um dos 5 cartões: Sedentário até Extremamente ativo).',
+          'Confira seu GET / TDEE (calorias de manutenção) na base do modal.',
+          'Escolha a fase desejada (Cutting leve, Cutting moderado, Manutenção ou Bulking limpo) e marque a opção de aplicar a sugestão às metas nutricionais antes de salvar.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/05-perfil-mifflin-st-jeor.png',
+        alt: 'Tela de Perfil corporal e gasto energético (Mifflin-St Jeor) no Meu Espaço',
+        caption:
+          'Perfil → Gasto energético e metas: seletor guiado de atividade, cálculo em tempo real de TMB/GET e sugestões prontas de calorias e macros.',
+      },
+      { type: 'heading', title: 'Passo 2 — Acompanhe sua tendência real no Monitoramento de peso' },
+      {
+        type: 'paragraph',
+        text: 'Nenhuma calculadora de TDEE acerta 100% de primeira porque cada metabolismo e nível de NEAT variam. Por isso, registre seu peso em jejum em Perfil → Monitoramento de peso (você também pode importar anotações antigas em lote no formato DD/MM - peso - observação).',
+      },
+      {
+        type: 'list',
+        items: [
+          'Observe o cartão "Média 7 dias" e "Tendência sem.": são esses dois números que confirmam se seu déficit ou Lean Bulking está no ritmo certo.',
+          'Use o campo de observação para anotar dias fora do padrão (ex.: jantar fora, pouco sono, creatina) — esses dias aparecem destacados com ponto laranja no gráfico.',
+          'Mantenha marcada a opção "Atualizar peso do Perfil e Dieta" para que suas metas por kg (g/kg) fiquem sempre sincronizadas.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/04-peso-evolucao.png',
+        alt: 'Modal de Monitoramento de peso com gráfico de evolução e média móvel de 7 dias',
+        caption:
+          'Monitoramento de peso: tendência semanal limpa via média móvel de 7 dias, sem cair na armadilha de flutuações de um único dia.',
+      },
+      { type: 'heading', title: 'Passo 3 — Monte sua dieta com Tabela TACO, equivalentes e Timeline' },
+      {
+        type: 'paragraph',
+        text: 'Agora abra a aba Dieta. Organize suas estratégias em pastas na barra lateral esquerda (ex.: "Cutting", "Manutenção", "Lean Bulk") e crie seu template clicando em + Novo.',
+      },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Adicione suas refeições com horário sugerido (ex.: Café da manhã 07:30, Almoço 12:30, Pré-treino 16:30, Jantar 20:30) para aparecerem organizadas na Visão Unificada do Dia.',
+          'Em cada refeição, clique em + Item e pesquise na Tabela TACO offline sem precisar de acentos (ex.: "feijao carioca", "arroz tipo 1", "frango peito") ou use Receitas/Marmitas compostas.',
+          'Clique em + Equivalente dentro de uma refeição (ex.: Café da manhã ou Almoço) para cadastrar uma segunda opção substitutiva — o app permite simular a troca com um clique sem somar duplicado nas calorias diárias.',
+          'Quando chegar a hora de ajustar -150 kcal no cutting ou +200 kcal no lean bulk, clique em Nova progressão em vez de sobrescrever tudo: assim você cria etapas na Timeline (Fase 1, Fase 2...) e pode pré-visualizar ou restaurar qualquer etapa anterior com segurança.',
+          'Só muda a dieta vigente quando você clicar no botão verde Marcar como ativo — você pode navegar e inspecionar outras dietas sem alterar seu plano atual.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/03-dieta-refeicoes-equivalentes.png',
+        alt: 'Módulo de Dieta mostrando pastas, etapas de progressão, resumo de macros e refeições equivalentes',
+        caption:
+          'Aba Dieta: pastas laterais, etapas de progressão com delta calórico, resumo de macros vs. meta em g/kg e abas de opções equivalentes por refeição.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Dica extra: Conversões automáticas na palma da mão',
+        text: 'Na sub-aba Conversões (topo do módulo de Dieta), digite a quantidade de qualquer alimento da sua refeição (ex.: 160g de arroz cozido) para ver na hora a gramagem equivalente de batata doce, batata inglesa, macarrão, mandioca ou pão — perfeito para o dia a dia.',
+      },
+    ],
+    references: [
+      {
+        label: 'Fórmula de Mifflin-St Jeor & Tabela TACO 4ª Ed. (NEPA/UNICAMP)',
+        author: 'Base integrada do Meu Espaço',
+        note: 'Cálculos executados 100% offline sobre SQLite FTS5 local.',
+      },
+    ],
+  },
+  {
+    id: 'art-tutorial-treinos-sinergias-calendario',
+    slug: 'tutorial-treinos-sinergias-camadas-e-calendario',
+    title: 'Tutorial prático: dominando sinergias, Camadas de Volume, técnicas de série e o Calendário semanal',
+    subtitle:
+      'Como estruturar seu plano de treino, interpretar Total Fracionado vs. Só Direto, evoluir o mesociclo com Camadas de Volume e conectar tudo à sua semana.',
+    category: 'tutoriais',
+    readingMinutes: 8,
+    tags: ['Tutorial', 'Sinergias', 'Camadas de volume', 'Calendário', 'Tipos de série'],
+    keyTakeaways: [
+      'Você pode explorar, comparar e simular planos ou camadas diferentes livremente — o plano vigente só muda ao clicar no botão verde Marcar como ativo.',
+      'Use o seletor Fracionado (1.0 + 0.5) para enxergar o volume real somando sinergistas e ajuste as metas de cada músculo clicando em Metas.',
+      'As Camadas de Volume permitem adicionar séries (+N), remover séries (-N), trocar a técnica de um exercício (ex.: Work-set → Rest-Pause) ou adicionar exercícios novos sem duplicar a ficha.',
+      'Sincronize seu treino ativo e sua dieta na aba Semana do Calendário para ter horários, treino e refeições unificados no mesmo painel.',
+    ],
+    blocks: [
+      { type: 'heading', title: 'Passo 1 — Organize suas fichas em pastas e monte as sessões' },
+      {
+        type: 'paragraph',
+        text: 'No módulo Treinos, utilize a árvore lateral à esquerda para organizar seus planos em pastas (por exemplo: "Hipertrofia" e "Manutenção & Deload"). Você pode arrastar planos entre pastas ou usar o seletor rápido no cabeçalho. Clicar em qualquer ficha abre apenas uma pré-visualização segura — seu plano vigente só é alterado ao clicar no botão verde Marcar como ativo.',
+      },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Crie ou edite as sessões da divisão (ex.: Upper A, Lower A, Upper B, Lower B) e selecione os exercícios no catálogo offline (138 itens com busca e filtro por grupamento).',
+          'Todo exercício entra por padrão como Work-set (1.0×). Clique em "+ Tipo" dentro do modal da sessão para combinar blocos — por exemplo, 1× Top Set (5–7) + 2× Back-off (8–10) ou 1× Work-set + 1× Rest-Pause (2.0×).',
+          'Distribua cada sessão nos dias da semana (Seg a Dom) na grade "Distribuição semanal" para recalcular automaticamente o volume semanal.',
+        ],
+      },
+      { type: 'heading', title: 'Passo 2 — Leia o painel de Volume Semanal e as sinergias' },
+      {
+        type: 'paragraph',
+        text: 'À direita das sessões, o painel "Volume semanal por músculo" exibe todos os 16 grupamentos com barras coloridas frente às suas faixas-alvo (Abaixo / Ideal / Acima).',
+      },
+      {
+        type: 'list',
+        items: [
+          'Fracionado (1.0 + 0.5): soma 100% das séries diretas + 50% (editável por exercício) dos movimentos em que aquele músculo atua como sinergista — visão recomendada para evitar excesso oculto em tríceps, bíceps e ombros.',
+          'Só direto (1.0): mostra exclusivamente exercícios onde aquele músculo é o primário.',
+          'Botão Metas (topo direito): personalize livremente o mínimo e o máximo de séries semanais de cada grupamento conforme seu nível e suas prioridades.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/02-treinos-planos-volume.png',
+        alt: 'Módulo de Treinos com pastas, camadas de volume, técnicas de série e volume semanal por músculo',
+        caption:
+          'Aba Treinos: organização em pastas, Camadas de Volume com deltas por músculo (+1 / +0.5), cartões com Top Set/Back-off e painel de volume Fracionado vs. Só direto.',
+      },
+      { type: 'heading', title: 'Passo 3 — Escale seu mesociclo com Camadas de Volume' },
+      {
+        type: 'paragraph',
+        text: 'Em vez de duplicar seu plano inteiro toda vez que quiser aumentar ou ajustar o volume no meio de um mesociclo, clique em + Nova camada na barra "Camadas de volume desta rotina":',
+      },
+      {
+        type: 'list',
+        items: [
+          'Você pode somar séries (+1, +2) ou remover séries (-1) de exercícios já existentes na sessão.',
+          'Também pode trocar o bloco de séries diretamente na camada (ex.: transformar 2× Work-set em 1× Work-set + 1× Rest-Pause) ou inserir um exercício novo na posição exata da sessão.',
+          'Ao clicar entre Camada 1, Camada 2 e Camada 3, o painel de volume à direita mostra os deltas em tempo real sem alterar sua camada ativa até você confirmar em Marcar como ativo.',
+        ],
+      },
+      { type: 'heading', title: 'Passo 4 — Conecte treino, dieta e rotina na aba Calendário' },
+      {
+        type: 'paragraph',
+        text: 'Por fim, clique em Sincronizar no cabeçalho do seu plano ativo (ou abra diretamente a aba Calendário → Semana). Cada dia de Segunda a Domingo passa a exibir o template de horários, o selo da sessão de treino daquele dia (ex.: Upper A, Lower A) e as calorias da dieta vinculada.',
+      },
+      {
+        type: 'list',
+        items: [
+          'Arraste templates da barra lateral (Dia de Treino, Dia de Cardio, Fim de Semana) sobre qualquer dia da semana ou clique na barra superior para aplicar em Hoje.',
+          'Clique em "Resumo do dia" em qualquer coluna para abrir a Visão Unificada do Dia com sua grade de horários, a ficha de treino completa do dia e todas as refeições organizadas por horário.',
+          'Use a sub-aba Comparar para colocar múltiplos templates de dia lado a lado e verificar quantas horas ocupadas e livres cada rotina entrega.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/01-calendario-semana.png',
+        alt: 'Calendário semanal integrado com blocos de rotina, sessão de treino e dieta vinculada',
+        caption:
+          'Aba Calendário → Semana: visão integrada de horários, templates arrastáveis, badges do treino do dia e resumo calórico da dieta.',
+      },
+    ],
+    references: [
+      {
+        label: 'Cálculo de volume fracionado e camadas cumulativas',
+        author: 'Arquitetura de domínio do Meu Espaço',
+        note: 'Equivalência ponderada por bloco de série (1.0× / 1.5× / 2.0×) + sinergias configuráveis por exercício.',
+      },
+    ],
+  },
+];
