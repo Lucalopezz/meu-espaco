@@ -9,6 +9,7 @@ const WORKSPACE_ROOT = path.resolve(SERVER_ROOT, '..', '..');
 export interface AppConfig {
   port: number;
   host: string;
+  workspaceRoot: string;
   dataDir: string;
   dbPath: string;
   backupDir: string;
@@ -17,6 +18,8 @@ export interface AppConfig {
   tacoDataPath: string;
   webDistDir: string;
   aiReadToken: string;
+  appVersion: string;
+  githubRepo: string;
 }
 
 /**
@@ -28,6 +31,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     port: overrides.port ?? Number(process.env.PORT || 8095),
     host: overrides.host ?? (process.env.HOST || '0.0.0.0'),
+    workspaceRoot: overrides.workspaceRoot ?? WORKSPACE_ROOT,
     dataDir,
     dbPath: overrides.dbPath ?? path.join(dataDir, 'meu-espaco.db'),
     backupDir: overrides.backupDir ?? path.join(dataDir, 'backups'),
@@ -36,5 +40,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     tacoDataPath: overrides.tacoDataPath ?? path.join(SERVER_ROOT, 'data', 'taco.json'),
     webDistDir: overrides.webDistDir ?? path.join(WORKSPACE_ROOT, 'apps', 'web', 'dist'),
     aiReadToken: overrides.aiReadToken ?? (process.env.AI_READ_TOKEN?.trim() || ''),
+    appVersion: overrides.appVersion ?? (process.env.APP_VERSION?.trim() || ''),
+    githubRepo: overrides.githubRepo ?? (process.env.GITHUB_REPO?.trim() || 'Lucalopezz/meu-espaco'),
   };
 }
