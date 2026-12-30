@@ -1,6 +1,8 @@
 import {
   WORKOUT_SET_TYPES,
   WORKOUT_SET_TYPE_META,
+  computeExerciseEffectiveSets,
+  resolveExerciseSetBlocks,
   type Exercise,
   type MuscleGroup,
   type UpsertWorkoutLayerItemInput,
@@ -9,10 +11,23 @@ import {
   type WorkoutSetType,
   type WorkoutVolumeLayer,
 } from '@meu-espaco/shared';
-import { ArrowDown, ArrowUp, Layers, ListOrdered, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Layers,
+  ListOrdered,
+  Minus,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  applyDeltaToSetBlocks,
   buildEffectiveSessionsForPlan,
+  formatSetBlocksRepRange,
   previewSessionWithDraftItems,
   resolveLayerTargetExercise,
 } from '../../lib/workoutLayers';
@@ -128,7 +143,9 @@ export function VolumeLayersModal({
                       volumeFactor: 1,
                     },
                   ]
-              : undefined,
+              : i.setBlocks && i.setBlocks.length > 0
+                ? i.setBlocks.map((b) => ({ ...b }))
+                : undefined,
           baseLoadKg: i.baseLoadKg,
           restSeconds: i.restSeconds,
           notes: i.notes || '',
@@ -253,6 +270,128 @@ export function VolumeLayersModal({
     );
   };
 
+  /**
+   * Atualiza a lista de blocos de série (`setBlocks`) de um item da camada
+   * (seja `add_exercise` ou `add_sets` em modo de personalização de blocos).
+   */
+  const syncItemSetBlocks = (idx: number, nextBlocks: WorkoutSetBlock[], baseRawSets?: number) => {
+    const safeBlocks =
+      nextBlocks.length > 0
+        ? nextBlocks
+        : [{ type: 'work_set' as const, sets: 1, repRange: '8-12', volumeFactor: 1 }];
+    const totalRaw = safeBlocks.reduce((acc, b) => acc + b.sets, 0);
+    const nextRep = formatSetBlocksRepRange(safeBlocks);
+    setItems((prev) =>
+      prev.map((x, i) => {
+        if (i !== idx) return x;
+        return {
+          ...x,
+          setBlocks: safeBlocks,
+          repRange: nextRep,
+          setsDelta:
+            x.action === 'add_exercise'
+              ? Math.max(1, totalRaw)
+              : Math.max(-10, Math.min(20, totalRaw - (baseRawSets ?? totalRaw))),
+        };
+      })
+    );
+  };
+
+  /**
+   * Ativa o modo de personalização de blocos/técnicas em um ajuste `add_sets`,
+   * partindo dos blocos atuais do exercício na camada anterior (com o delta atual aplicado).
+   */
+  const enableCustomBlocksOnItem = (
+    idx: number,
+    inheritedBlocks: WorkoutSetBlock[],
+    currentDelta: number,
+    baseRawSets: number
+  ) => {
+    const seeded = applyDeltaToSetBlocks(inheritedBlocks, currentDelta);
+    syncItemSetBlocks(idx, seeded, baseRawSets);
+  };
+
+  /**
+   * Retorna um ajuste `add_sets` para o modo simples de delta (±N séries).
+   */
+  const disableCustomBlocksOnItem = (idx: number) => {
+    setItems((prev) =>
+      prev.map((x, i) =>
+        i === idx && x.action === 'add_sets'
+          ? { ...x, setBlocks: undefined, setsDelta: x.setsDelta === 0 ? 1 : x.setsDelta }
+          : x
+      )
+    );
+  };
+
+  /**
+   * Altera o tipo de série de um bloco específico dentro de um item da camada,
+   * ajustando automaticamente a equivalência padrão e a faixa de repetições sugerida.
+   */
+  const handleItemBlockTypeChange = (
+    idx: number,
+    blockIdx: number,
+    nextType: WorkoutSetType,
+    baseRawSets?: number
+  ) => {
+    const item = items[idx];
+    if (!item?.setBlocks) return;
+    const nextBlocks = item.setBlocks.map((b, bIdx) => {
+      if (bIdx !== blockIdx) return b;
+      const prevMeta = WORKOUT_SET_TYPE_META[b.type];
+      const nextMeta = WORKOUT_SET_TYPE_META[nextType];
+      const shouldSuggestRep =
+        !b.repRange.trim() ||
+        b.repRange === prevMeta.defaultRepRange ||
+        b.repRange === '8-12' ||
+        b.repRange === '6-10';
+      return {
+        ...b,
+        type: nextType,
+        volumeFactor: nextMeta.defaultVolumeFactor,
+        repRange: shouldSuggestRep ? nextMeta.defaultRepRange : b.repRange,
+      };
+    });
+    syncItemSetBlocks(idx, nextBlocks, baseRawSets);
+  };
+
+  /**
+   * Adiciona um novo bloco de técnica (ex.: Rest-Pause, Muscle Round, Back-off) ao item da camada.
+   */
+  const addBlockToItem = (idx: number, baseRawSets?: number) => {
+    const item = items[idx];
+    if (!item?.setBlocks) return;
+    const hasTopSet = item.setBlocks.some((b) => b.type === 'top_set');
+    const suggestedType: WorkoutSetType = hasTopSet ? 'back_off' : 'rest_pause';
+    const meta = WORKOUT_SET_TYPE_META[suggestedType];
+    const nextBlocks: WorkoutSetBlock[] = [
+      ...item.setBlocks,
+      {
+        type: suggestedType,
+        sets: 1,
+        repRange: meta.defaultRepRange,
+        volumeFactor: meta.defaultVolumeFactor,
+      },
+    ];
+    syncItemSetBlocks(idx, nextBlocks, baseRawSets);
+  };
+
+  /**
+   * Incrementa ou decrementa o delta de séries (±1) em modo delta, pulando o zero
+   * nos cliques dos botões para facilitar alternar entre +1 e -1.
+   */
+  const stepSetsDelta = (idx: number, step: -1 | 1, minAllowedDelta: number) => {
+    setItems((prev) =>
+      prev.map((x, i) => {
+        if (i !== idx || x.action !== 'add_sets') return x;
+        let next = x.setsDelta + step;
+        if (next === 0) next = step;
+        next = Math.max(minAllowedDelta, Math.min(15, next));
+        return { ...x, setsDelta: next };
+      })
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -344,189 +483,254 @@ export function VolumeLayersModal({
                     ? exerciseMap.get(item.exerciseId)
                     : null;
                 const prevCount = prevSession?.exercises.length ?? 0;
+                const hasCustomBlocks =
+                  item.action === 'add_sets' && Boolean(item.setBlocks && item.setBlocks.length > 0);
+                const inheritedBlocks = prevEx ? resolveExerciseSetBlocks(prevEx) : [];
+                const previewBlocksForAddSets =
+                  item.action === 'add_sets' && prevEx
+                    ? hasCustomBlocks
+                      ? item.setBlocks!
+                      : applyDeltaToSetBlocks(inheritedBlocks, item.setsDelta)
+                    : [];
+                const nextEffectiveForAddSets =
+                  item.action === 'add_sets' && prevEx
+                    ? computeExerciseEffectiveSets({
+                        sets: previewBlocksForAddSets.reduce((s, b) => s + b.sets, 0),
+                        repRange: formatSetBlocksRepRange(previewBlocksForAddSets),
+                        setBlocks: previewBlocksForAddSets,
+                      })
+                    : null;
+                const effDelta =
+                  prevEx && nextEffectiveForAddSets !== null
+                    ? Math.round((nextEffectiveForAddSets - prevEx.effectiveSets) * 100) / 100
+                    : item.setsDelta;
+                const minAllowedDelta = prevEx ? Math.max(-10, -(prevEx.sets - 1)) : -10;
+                const addExBlocks =
+                  item.action === 'add_exercise'
+                    ? item.setBlocks && item.setBlocks.length > 0
+                      ? item.setBlocks
+                      : [
+                          {
+                            type: 'work_set' as const,
+                            sets: Math.max(1, item.setsDelta),
+                            repRange: item.repRange || '8-12',
+                            volumeFactor: 1,
+                          },
+                        ]
+                    : [];
+                const addExEffective =
+                  item.action === 'add_exercise'
+                    ? computeExerciseEffectiveSets({
+                        sets: addExBlocks.reduce((s, b) => s + b.sets, 0),
+                        repRange: formatSetBlocksRepRange(addExBlocks),
+                        setBlocks: addExBlocks,
+                      })
+                    : 0;
 
                 return (
                   <div
                     key={`${item.sessionId}-${item.action}-${idx}`}
-                    className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                    className={`space-y-2 rounded-xl border px-3 py-2.5 text-xs ${
                       resolvedAddSets?.isOrphaned
                         ? 'border-[var(--warn)]/60 bg-[var(--warn-soft)]/30'
                         : 'border-[var(--border)] bg-[var(--bg)]'
                     }`}
                   >
-                    <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
-                      {prevSession?.name ?? 'Sessão'}
-                    </span>
-                    <span
-                      className={`rounded-md px-2 py-0.5 font-semibold ${
-                        item.action === 'add_exercise'
-                          ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
-                          : 'bg-[var(--success-soft)] text-[var(--success)]'
-                      }`}
-                    >
-                      {item.action === 'add_exercise' ? '+ Exercício' : '+ Séries'}
-                    </span>
-                    <div className="min-w-[160px] flex-1 font-semibold text-[var(--text)]">
-                      {item.action === 'add_sets' ? (
-                        resolvedAddSets?.isOrphaned ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[var(--warn)]">
-                              {resolvedAddSets.exerciseName
-                                ? `${resolvedAddSets.exerciseName} (removido da sessão)`
-                                : 'Exercício alterado/removido da sessão'}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
+                        {prevSession?.name ?? 'Sessão'}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 font-semibold ${
+                          item.action === 'add_exercise'
+                            ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                            : hasCustomBlocks
+                              ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                              : item.setsDelta < 0
+                                ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                                : 'bg-[var(--success-soft)] text-[var(--success)]'
+                        }`}
+                      >
+                        {item.action === 'add_exercise'
+                          ? '+ Exercício'
+                          : hasCustomBlocks
+                            ? 'Blocos / Técnica'
+                            : item.setsDelta < 0
+                              ? '− Séries'
+                              : '+ Séries'}
+                      </span>
+                      <div className="min-w-[160px] flex-1 font-semibold text-[var(--text)]">
+                        {item.action === 'add_sets' ? (
+                          resolvedAddSets?.isOrphaned ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[var(--warn)]">
+                                {resolvedAddSets.exerciseName
+                                  ? `${resolvedAddSets.exerciseName} (removido da sessão)`
+                                  : 'Exercício alterado/removido da sessão'}
+                              </span>
+                              {prevSession && prevSession.exercises.length > 0 && (
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    const nextSeId = e.target.value;
+                                    const chosen = prevSession.exercises.find(
+                                      (ex) => ex.id === nextSeId
+                                    );
+                                    if (!chosen) return;
+                                    setItems((prev) =>
+                                      prev.map((x, i) =>
+                                        i === idx
+                                          ? {
+                                              ...x,
+                                              sessionExerciseId: chosen.id,
+                                              exerciseId: chosen.exerciseId,
+                                            }
+                                          : x
+                                      )
+                                    );
+                                  }}
+                                  className="rounded-lg border border-[var(--warn)]/50 bg-[var(--bg)] px-2 py-1 text-[11px] font-medium text-[var(--text)]"
+                                >
+                                  <option value="">Revincular exercício...</option>
+                                  {prevSession.exercises.map((ex, exIdx) => (
+                                    <option key={ex.id} value={ex.id}>
+                                      {exIdx + 1}.{' '}
+                                      {ex.exercise?.name ??
+                                        exerciseMap.get(ex.exerciseId)?.name ??
+                                        ex.exerciseId}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          ) : (
+                            <span>
+                              {resolvedAddSets?.exerciseName}
+                              {prevEx && nextEffectiveForAddSets !== null && (
+                                <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)]">
+                                  ({prevEx.effectiveSets}s → {nextEffectiveForAddSets}s válidas
+                                  {effDelta !== 0
+                                    ? ` · ${effDelta > 0 ? `+${effDelta}s` : `${effDelta}s`}`
+                                    : ''}
+                                  )
+                                </span>
+                              )}
                             </span>
-                            {prevSession && prevSession.exercises.length > 0 && (
-                              <select
-                                value=""
-                                onChange={(e) => {
-                                  const nextSeId = e.target.value;
-                                  const chosen = prevSession.exercises.find(
-                                    (ex) => ex.id === nextSeId
-                                  );
-                                  if (!chosen) return;
-                                  setItems((prev) =>
-                                    prev.map((x, i) =>
-                                      i === idx
-                                        ? {
-                                            ...x,
-                                            sessionExerciseId: chosen.id,
-                                            exerciseId: chosen.exerciseId,
-                                          }
-                                        : x
-                                    )
-                                  );
-                                }}
-                                className="rounded-lg border border-[var(--warn)]/50 bg-[var(--bg)] px-2 py-1 text-[11px] font-medium text-[var(--text)]"
-                              >
-                                <option value="">Revincular exercício...</option>
-                                {prevSession.exercises.map((ex, exIdx) => (
-                                  <option key={ex.id} value={ex.id}>
-                                    {exIdx + 1}.{' '}
-                                    {ex.exercise?.name ??
-                                      exerciseMap.get(ex.exerciseId)?.name ??
-                                      ex.exerciseId}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                          </div>
+                          )
                         ) : (
                           <span>
-                            {resolvedAddSets?.exerciseName}
-                            {prevEx && (
-                              <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)]">
-                                ({prevEx.effectiveSets}s →{' '}
-                                {Math.max(1, prevEx.effectiveSets + item.setsDelta)}s)
-                              </span>
-                            )}
+                            {extraEx?.name ?? item.exerciseId}
+                            <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)]">
+                              ({addExEffective}s válidas)
+                            </span>
                           </span>
-                        )
-                      ) : (
-                        (extraEx?.name ?? item.exerciseId)
-                      )}
-                    </div>
+                        )}
+                      </div>
 
-                    <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-                      <span>{item.action === 'add_sets' ? 'Delta' : 'Séries'}</span>
-                      <input
-                        type="number"
-                        min={item.action === 'add_sets' ? -5 : 1}
-                        max={15}
-                        value={item.setsDelta}
-                        onChange={(e) => {
-                          const nextSets = Number(e.target.value) || 1;
-                          setItems((prev) =>
-                            prev.map((x, i) => {
-                              if (i !== idx) return x;
-                              if (x.action === 'add_exercise') {
-                                const first = x.setBlocks?.[0] ?? {
-                                  type: 'work_set' as const,
-                                  sets: nextSets,
-                                  repRange: x.repRange || '8-12',
-                                  volumeFactor: 1,
-                                };
-                                return {
-                                  ...x,
-                                  setsDelta: Math.max(1, nextSets),
-                                  setBlocks: [{ ...first, sets: Math.max(1, nextSets) }],
-                                };
+                      {item.action === 'add_sets' && !hasCustomBlocks && (
+                        <div className="flex items-center gap-1.5">
+                          <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)]">
+                            <button
+                              type="button"
+                              onClick={() => stepSetsDelta(idx, -1, minAllowedDelta)}
+                              disabled={item.setsDelta <= minAllowedDelta}
+                              title="Remover 1 série"
+                              className="flex h-7 w-7 items-center justify-center rounded-l-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <input
+                              type="number"
+                              min={minAllowedDelta}
+                              max={15}
+                              value={item.setsDelta}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === '' || raw === '-') return;
+                                const parsed = Number(raw);
+                                if (Number.isNaN(parsed)) return;
+                                const clamped = Math.max(
+                                  minAllowedDelta,
+                                  Math.min(15, Math.trunc(parsed))
+                                );
+                                setItems((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx ? { ...x, setsDelta: clamped } : x
+                                  )
+                                );
+                              }}
+                              aria-label="Delta de séries"
+                              className="w-11 bg-transparent py-1 text-center text-xs font-semibold tabular-nums text-[var(--text)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => stepSetsDelta(idx, 1, minAllowedDelta)}
+                              disabled={item.setsDelta >= 15}
+                              title="Somar 1 série"
+                              className="flex h-7 w-7 items-center justify-center rounded-r-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:opacity-40 cursor-pointer"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          {prevEx && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                enableCustomBlocksOnItem(
+                                  idx,
+                                  inheritedBlocks,
+                                  item.setsDelta,
+                                  prevEx.sets
+                                )
                               }
-                              return { ...x, setsDelta: nextSets };
-                            })
-                          );
-                        }}
-                        className="w-14 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-1 text-center text-xs font-semibold text-[var(--text)]"
-                      />
-                    </label>
+                              title="Personalizar tipos de série (ex.: trocar uma Work-set por Rest-Pause, Muscle Round, Cluster...)"
+                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer"
+                            >
+                              <SlidersHorizontal className="h-3 w-3" />
+                              <span>Blocos</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
 
-                    {item.action === 'add_exercise' && (
-                      <>
-                        <select
-                          value={item.setBlocks?.[0]?.type ?? 'work_set'}
-                          onChange={(e) => {
-                            const nextType = e.target.value as WorkoutSetType;
-                            const meta = WORKOUT_SET_TYPE_META[nextType];
-                            setItems((prev) =>
-                              prev.map((x, i) =>
-                                i === idx
-                                  ? {
-                                      ...x,
-                                      repRange: meta.defaultRepRange,
-                                      setBlocks: [
-                                        {
-                                          type: nextType,
-                                          sets: Math.max(1, x.setsDelta),
-                                          repRange: meta.defaultRepRange,
-                                          volumeFactor: meta.defaultVolumeFactor,
-                                        },
-                                      ],
-                                    }
-                                  : x
-                              )
-                            );
-                          }}
-                          className="rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-1 text-xs font-semibold text-[var(--text)] cursor-pointer"
-                        >
-                          {WORKOUT_SET_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {WORKOUT_SET_TYPE_META[t].label}
-                            </option>
-                          ))}
-                        </select>
+                      {item.action === 'add_sets' && hasCustomBlocks && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => addBlockToItem(idx, prevEx?.sets)}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary-soft)]/50 px-2 text-[11px] font-semibold text-[var(--primary)] hover:bg-[var(--primary-soft)] cursor-pointer"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Tipo</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => disableCustomBlocksOnItem(idx)}
+                            title="Voltar para ajuste simples de ± séries"
+                            className="h-7 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-2 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text)] cursor-pointer"
+                          >
+                            ± Delta
+                          </button>
+                        </div>
+                      )}
 
-                        <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-                          <span>Reps</span>
-                          <input
-                            type="text"
-                            value={item.repRange}
-                            onChange={(e) => {
-                              const nextRep = e.target.value;
-                              setItems((prev) =>
-                                prev.map((x, i) => {
-                                  if (i !== idx) return x;
-                                  const first = x.setBlocks?.[0] ?? {
-                                    type: 'work_set' as const,
-                                    sets: Math.max(1, x.setsDelta),
-                                    repRange: nextRep,
-                                    volumeFactor: 1,
-                                  };
-                                  return {
-                                    ...x,
-                                    repRange: nextRep,
-                                    setBlocks: [{ ...first, repRange: nextRep }],
-                                  };
-                                })
-                              );
-                            }}
-                            className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-1 text-center text-xs text-[var(--text)]"
-                          />
-                        </label>
-
-                        <div className="flex items-center gap-1">
+                      {item.action === 'add_exercise' && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => addBlockToItem(idx)}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary-soft)]/50 px-2 text-[11px] font-semibold text-[var(--primary)] hover:bg-[var(--primary-soft)] cursor-pointer"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Tipo</span>
+                          </button>
                           <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                             <span>Posição</span>
                             <select
-                              value={item.insertPosition === null ? 'end' : String(item.insertPosition)}
+                              value={
+                                item.insertPosition === null ? 'end' : String(item.insertPosition)
+                              }
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setItems((prev) =>
@@ -545,7 +749,11 @@ export function VolumeLayersModal({
                               <option value="0">1º (início da sessão)</option>
                               {(prevSession?.exercises ?? []).map((ex, exIdx) => (
                                 <option key={ex.id} value={String(exIdx + 1)}>
-                                  {exIdx + 2}º (após {ex.exercise?.name ?? ex.exerciseId})
+                                  {exIdx + 2}º (após{' '}
+                                  {ex.exercise?.name ??
+                                    exerciseMap.get(ex.exerciseId)?.name ??
+                                    ex.exerciseId}
+                                  )
                                 </option>
                               ))}
                               <option value="end">No final ({prevCount + 1}º)</option>
@@ -568,17 +776,124 @@ export function VolumeLayersModal({
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      </>
-                    )}
+                      )}
 
-                    <button
-                      type="button"
-                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-lg p-1.5 text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
-                      title="Remover ajuste"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded-lg p-1.5 text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
+                        title="Remover ajuste"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Editor multi-bloco de tipos de série (para add_exercise ou add_sets personalizado) */}
+                    {(hasCustomBlocks || item.action === 'add_exercise') && (
+                      <div className="space-y-1.5 border-t border-[var(--border-light)] pt-2">
+                        {(hasCustomBlocks ? item.setBlocks! : addExBlocks).map((block, bIdx, allBlocks) => {
+                          const blockEff = Math.round(block.sets * block.volumeFactor * 100) / 100;
+                          return (
+                            <div
+                              key={`${idx}-blk-${bIdx}`}
+                              className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[var(--bg-subtle)]/70 px-2 py-1.5"
+                            >
+                              <select
+                                value={block.type}
+                                onChange={(e) =>
+                                  handleItemBlockTypeChange(
+                                    idx,
+                                    bIdx,
+                                    e.target.value as WorkoutSetType,
+                                    prevEx?.sets
+                                  )
+                                }
+                                className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-semibold text-[var(--text)] cursor-pointer"
+                              >
+                                {WORKOUT_SET_TYPES.map((t) => (
+                                  <option key={t} value={t}>
+                                    {WORKOUT_SET_TYPE_META[t].label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+                                <span>Séries</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={30}
+                                  value={block.sets}
+                                  onChange={(e) => {
+                                    const nextSets = Math.max(1, Math.min(30, Number(e.target.value) || 1));
+                                    const updated = allBlocks.map((b, i) =>
+                                      i === bIdx ? { ...b, sets: nextSets } : b
+                                    );
+                                    syncItemSetBlocks(idx, updated, prevEx?.sets);
+                                  }}
+                                  className="w-12 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1.5 py-1 text-center text-xs font-semibold text-[var(--text)]"
+                                />
+                              </label>
+
+                              <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+                                <span>Reps</span>
+                                <input
+                                  type="text"
+                                  value={block.repRange}
+                                  onChange={(e) => {
+                                    const updated = allBlocks.map((b, i) =>
+                                      i === bIdx ? { ...b, repRange: e.target.value } : b
+                                    );
+                                    syncItemSetBlocks(idx, updated, prevEx?.sets);
+                                  }}
+                                  className="w-24 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1.5 py-1 text-center text-xs text-[var(--text)]"
+                                />
+                              </label>
+
+                              <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+                                <span>Equiv.</span>
+                                <input
+                                  type="number"
+                                  min={0.25}
+                                  max={4}
+                                  step={0.25}
+                                  value={block.volumeFactor}
+                                  onChange={(e) => {
+                                    const val = Math.max(0.25, Math.min(4, Number(e.target.value) || 1));
+                                    const updated = allBlocks.map((b, i) =>
+                                      i === bIdx ? { ...b, volumeFactor: val } : b
+                                    );
+                                    syncItemSetBlocks(idx, updated, prevEx?.sets);
+                                  }}
+                                  className="w-14 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-1.5 py-1 text-center text-xs font-semibold text-[var(--text)]"
+                                />
+                                <span>×</span>
+                              </label>
+
+                              {block.volumeFactor !== 1 && (
+                                <span className="rounded-md bg-[var(--warn-soft)] px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[var(--warn)]">
+                                  = {blockEff}s
+                                </span>
+                              )}
+
+                              {allBlocks.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = allBlocks.filter((_, i) => i !== bIdx);
+                                    syncItemSetBlocks(idx, updated, prevEx?.sets);
+                                  }}
+                                  title="Remover bloco"
+                                  className="ml-auto rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -608,7 +923,7 @@ export function VolumeLayersModal({
           {activePrevSession && activePrevSession.exercises.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                1. Somar séries em exercício já presente em {activePrevSession.name} (
+                1. Ajustar séries ou técnicas em exercício já presente em {activePrevSession.name} (
                 {previousLayerLabel})
               </div>
               <div className="flex flex-wrap gap-1.5">

@@ -87,6 +87,58 @@ export function resolveLayerTargetExercise(
 }
 
 /**
+ * Formata o resumo textual de `repRange` a partir dos blocos de série de um exercício.
+ */
+export function formatSetBlocksRepRange(blocks: WorkoutSetBlock[]): string {
+  if (blocks.length === 0) return '8-12';
+  if (blocks.length === 1) return blocks[0].repRange;
+  return blocks
+    .map((b) => `${b.sets}× ${WORKOUT_SET_TYPE_META[b.type].shortLabel}`)
+    .join(' + ');
+}
+
+/**
+ * Aplica um delta positivo ou negativo de séries (`setsDelta`) sobre os blocos de um
+ * exercício, priorizando `work_set` e removendo blocos zerados quando houver outros,
+ * preservando ao menos 1 série no exercício.
+ */
+export function applyDeltaToSetBlocks(
+  rawBlocks: WorkoutSetBlock[],
+  delta: number
+): WorkoutSetBlock[] {
+  const blocks = rawBlocks.map((b) => ({ ...b }));
+  if (blocks.length === 0) {
+    return [{ type: 'work_set', sets: Math.max(1, 1 + delta), repRange: '8-12', volumeFactor: 1 }];
+  }
+  if (delta === 0) return blocks;
+
+  if (delta > 0) {
+    const workIdx = blocks.findIndex((b) => b.type === 'work_set');
+    const targetIdx = workIdx >= 0 ? workIdx : 0;
+    blocks[targetIdx].sets = Math.min(30, blocks[targetIdx].sets + delta);
+    return blocks;
+  }
+
+  const totalRaw = blocks.reduce((acc, b) => acc + b.sets, 0);
+  let remainingToRemove = Math.min(Math.abs(delta), Math.max(0, totalRaw - 1));
+
+  const orderedIndices = [
+    ...blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.type === 'work_set').map(({ i }) => i),
+    ...blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.type !== 'work_set').map(({ i }) => i),
+  ];
+
+  for (const idx of orderedIndices) {
+    if (remainingToRemove <= 0) break;
+    const take = Math.min(blocks[idx].sets, remainingToRemove);
+    blocks[idx].sets -= take;
+    remainingToRemove -= take;
+  }
+
+  const nonEmpty = blocks.filter((b) => b.sets > 0);
+  return nonEmpty.length > 0 ? nonEmpty : [{ ...blocks[0], sets: 1 }];
+}
+
+/**
  * Arredonda um número para duas casas decimais, mantendo paridade com o cálculo
  * de volume semanal do servidor.
  */
@@ -173,12 +225,22 @@ export function buildEffectiveSessionsForPlan(
             ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
             : undefined);
         if (target) {
-          const blocks = resolveExerciseSetBlocks(target).map((b) => ({ ...b }));
-          const workIdx = blocks.findIndex((b) => b.type === 'work_set');
-          const adjustIdx = workIdx >= 0 ? workIdx : 0;
-          blocks[adjustIdx].sets = Math.max(1, blocks[adjustIdx].sets + item.setsDelta);
-          target.setBlocks = blocks;
-          target.sets = blocks.reduce((acc, b) => acc + b.sets, 0);
+          if (item.setBlocks && item.setBlocks.length > 0) {
+            const overrideBlocks = item.setBlocks.map((b) => ({ ...b }));
+            target.setBlocks = overrideBlocks;
+            target.sets = overrideBlocks.reduce((acc, b) => acc + b.sets, 0);
+            target.repRange = formatSetBlocksRepRange(overrideBlocks);
+          } else {
+            const nextBlocks = applyDeltaToSetBlocks(
+              resolveExerciseSetBlocks(target),
+              item.setsDelta
+            );
+            target.setBlocks = nextBlocks;
+            target.sets = nextBlocks.reduce((acc, b) => acc + b.sets, 0);
+            if (nextBlocks.length > 1 || target.repRange.includes('+')) {
+              target.repRange = formatSetBlocksRepRange(nextBlocks);
+            }
+          }
           target.effectiveSets = computeExerciseEffectiveSets(target);
           target.setsDeltaFromBase = round2(target.effectiveSets - target.baseSets);
         }
@@ -274,12 +336,21 @@ export function previewSessionWithDraftItems(
           ? list.find((e) => e.exerciseId === item.exerciseId)
           : undefined);
       if (target) {
-        const delta = item.setsDelta ?? 1;
-        const workIdx = target.setBlocks.findIndex((b) => b.type === 'work_set');
-        const adjustIdx = workIdx >= 0 ? workIdx : 0;
         const prevEff = target.effectiveSets;
-        target.setBlocks[adjustIdx].sets = Math.max(1, target.setBlocks[adjustIdx].sets + delta);
-        target.sets = target.setBlocks.reduce((acc, b) => acc + b.sets, 0);
+        if (item.setBlocks && item.setBlocks.length > 0) {
+          const overrideBlocks = resolveLayerItemBlocks(item);
+          target.setBlocks = overrideBlocks;
+          target.sets = overrideBlocks.reduce((acc, b) => acc + b.sets, 0);
+          target.repRange = formatSetBlocksRepRange(overrideBlocks);
+        } else {
+          const delta = item.setsDelta ?? 1;
+          const nextBlocks = applyDeltaToSetBlocks(target.setBlocks, delta);
+          target.setBlocks = nextBlocks;
+          target.sets = nextBlocks.reduce((acc, b) => acc + b.sets, 0);
+          if (nextBlocks.length > 1 || target.repRange.includes('+')) {
+            target.repRange = formatSetBlocksRepRange(nextBlocks);
+          }
+        }
         target.effectiveSets = computeExerciseEffectiveSets(target);
         target.setsDeltaInCurrentLayer = round2(
           target.setsDeltaInCurrentLayer + (target.effectiveSets - prevEff)
