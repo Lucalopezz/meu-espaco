@@ -208,4 +208,70 @@ describe('Unit (web) — lib/workoutLayers', () => {
     expect(legacyOrphan.isOrphaned).toBe(true);
     expect(legacyOrphan.exerciseName).toBeNull();
   });
+
+  it('applies negative delta (-1) and custom setBlocks override (1x Work-set + 1x Rest-Pause) in effective sessions and draft preview', () => {
+    const planWithCustomBlocks: WorkoutPlan = {
+      ...SAMPLE_PLAN,
+      sessions: [
+        {
+          ...SAMPLE_PLAN.sessions[0],
+          exercises: [
+            {
+              ...SAMPLE_PLAN.sessions[0].exercises[0],
+              sets: 2,
+              setBlocks: [{ type: 'work_set', sets: 2, repRange: '6-10', volumeFactor: 1 }],
+            },
+          ],
+        },
+      ],
+      layers: [
+        {
+          id: 'wpl_rp',
+          planId: 'wp_1',
+          name: 'Camada 2 — Rest-Pause',
+          description: '',
+          sortOrder: 1,
+          items: [
+            {
+              id: 'wli_rp',
+              sessionId: 'ws_u1',
+              action: 'add_sets',
+              sessionExerciseId: 'wse_1',
+              exerciseId: 'ex_bench',
+              setsDelta: 0,
+              repRange: '1× Work-set + 1× Rest-Pause',
+              setBlocks: [
+                { type: 'work_set', sets: 1, repRange: '6-10', volumeFactor: 1 },
+                { type: 'rest_pause', sets: 1, repRange: '8+3+3 (15s)', volumeFactor: 2 },
+              ],
+              baseLoadKg: null,
+              restSeconds: 120,
+              notes: '',
+              insertPosition: null,
+              sortOrder: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    const sessions = buildEffectiveSessionsForPlan(planWithCustomBlocks, 'wpl_rp');
+    expect(sessions[0].exercises[0].sets).toBe(2);
+    expect(sessions[0].exercises[0].effectiveSets).toBe(3);
+    expect(sessions[0].exercises[0].setsDeltaFromBase).toBe(1);
+    expect(sessions[0].exercises[0].setBlocks[1].type).toBe('rest_pause');
+
+    // Prévia com delta negativo (-1 série)
+    const baseSession = buildEffectiveSessionsForPlan(planWithCustomBlocks, null)[0];
+    const exMap = new Map<string, Exercise>([[EX_BENCH.id, EX_BENCH]]);
+    const previewMinus = previewSessionWithDraftItems(
+      baseSession,
+      [{ sessionId: 'ws_u1', action: 'add_sets', sessionExerciseId: 'wse_1', setsDelta: -1 }],
+      'Camada Deload',
+      exMap
+    );
+    expect(previewMinus[0].sets).toBe(1);
+    expect(previewMinus[0].effectiveSets).toBe(1);
+    expect(previewMinus[0].setsDeltaInCurrentLayer).toBe(-1);
+  });
 });

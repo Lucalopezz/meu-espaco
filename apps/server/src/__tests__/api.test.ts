@@ -1023,4 +1023,89 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
 
     await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
   });
+
+  it('persists negative setsDelta (-1) and custom setBlocks override (1x Work-set + 1x Rest-Pause) on add_sets layers (Issue #22)', async () => {
+    const plan = await reqJson<{ id: string }>('/api/workouts/plans', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Teste Camada Blocos e Remoção', active: false }),
+    });
+    assert.equal(plan.status, 201);
+
+    const session = await reqJson<{
+      id: string;
+      exercises: Array<{ id: string; exerciseId: string }>;
+    }>(`/api/workouts/plans/${plan.data.id}/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Upper A',
+        exercises: [
+          { exerciseId: 'ex_supino_reto_barra', sets: 3, repRange: '6-10' },
+          { exerciseId: 'ex_elev_lateral_halter', sets: 2, repRange: '8-12' },
+        ],
+      }),
+    });
+    assert.equal(session.status, 201);
+    const benchSeId = session.data.exercises[0].id;
+    const latSeId = session.data.exercises[1].id;
+
+    // Camada 2: remove 1 série do Supino (3 -> 2) e transforma Elevação Lateral de 2x Work-set em 1x Work-set + 1x Rest-Pause (2 -> 3 válidas)
+    const layer = await reqJson<{
+      id: string;
+      items: Array<{ setsDelta: number; setBlocks: Array<{ type: string; sets: number }> }>;
+    }>(`/api/workouts/plans/${plan.data.id}/layers`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Camada 2 — Troca p/ Rest-Pause',
+        items: [
+          {
+            sessionId: session.data.id,
+            action: 'add_sets',
+            sessionExerciseId: benchSeId,
+            setsDelta: -1,
+          },
+          {
+            sessionId: session.data.id,
+            action: 'add_sets',
+            sessionExerciseId: latSeId,
+            setsDelta: 0,
+            setBlocks: [
+              { type: 'work_set', sets: 1, repRange: '8-12', volumeFactor: 1 },
+              { type: 'rest_pause', sets: 1, repRange: '8+3+3 (15s)', volumeFactor: 2 },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(layer.status, 201);
+    assert.equal(layer.data.items[0].setsDelta, -1);
+    assert.equal(layer.data.items[0].setBlocks.length, 0);
+    assert.equal(layer.data.items[1].setBlocks.length, 2);
+    assert.equal(layer.data.items[1].setBlocks[1].type, 'rest_pause');
+
+    // Aloca 1x/sem e ativa Camada 2 -> Peito cai de 3 para 2; Deltóide Lateral sobe de 2 para 3 (total = 5)
+    const updated = await reqJson<{
+      volume: {
+        totalDirectSets: number;
+        byMuscle: Array<{ muscleGroupId: string; directSets: number }>;
+      };
+    }>(`/api/workouts/plans/${plan.data.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        weekSchedule: { seg: session.data.id },
+        activeLayerId: layer.data.id,
+      }),
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.volume.totalDirectSets, 5);
+    assert.equal(
+      updated.data.volume.byMuscle.find((m) => m.muscleGroupId === 'peito')!.directSets,
+      2
+    );
+    assert.equal(
+      updated.data.volume.byMuscle.find((m) => m.muscleGroupId === 'deltoide_lateral')!.directSets,
+      3
+    );
+
+    await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
+  });
 });

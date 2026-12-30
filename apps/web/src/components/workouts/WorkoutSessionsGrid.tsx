@@ -112,7 +112,13 @@ export function WorkoutSessionsGrid({
                               </span>
                             )}
                             {!item.addedByLayerName && item.setsDeltaFromBase !== 0 && (
-                              <span className="ml-1.5 rounded-md bg-[var(--success-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--success)]">
+                              <span
+                                className={`ml-1.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                                  item.setsDeltaFromBase > 0
+                                    ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                                    : 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                                }`}
+                              >
                                 {item.setsDeltaFromBase > 0
                                   ? `+${item.setsDeltaFromBase}s`
                                   : `${item.setsDeltaFromBase}s`}

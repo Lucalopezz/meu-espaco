@@ -449,7 +449,32 @@ export class WorkoutsService {
             ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
             : undefined);
         if (!targetEx) {
-          throw badRequest('Exercício da sessão não encontrado para ajuste de séries.');
+          throw badRequest(
+            `Sessão "${session.name}": exercício não encontrado para ajuste de séries. Revincule ou remova o ajuste órfão antes de salvar.`
+          );
+        }
+        if (item.setBlocks && item.setBlocks.length > 0) {
+          const normalized = normalizeSetBlocksInput(
+            item.setBlocks,
+            targetEx.sets,
+            targetEx.repRange
+          );
+          const rawDelta = Math.max(-10, Math.min(20, normalized.sets - targetEx.sets));
+          return {
+            id: item.id || makeId('wli'),
+            sessionId: item.sessionId,
+            action: 'add_sets',
+            sessionExerciseId: targetEx.id,
+            exerciseId: targetEx.exerciseId,
+            setsDelta: rawDelta,
+            repRange: normalized.repRange,
+            setBlocks: normalized.setBlocks,
+            baseLoadKg: null,
+            restSeconds: item.restSeconds ?? 90,
+            notes: (item.notes ?? '').trim(),
+            insertPosition: null,
+            sortOrder: item.sortOrder ?? idx,
+          };
         }
         return {
           id: item.id || makeId('wli'),
