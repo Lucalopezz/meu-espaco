@@ -23,9 +23,7 @@ services:
   meu-espaco-backup:
     build:
       context: .
-      dockerfile: Dockerfile
-      args:
-        APP_VERSION: "${APP_VERSION:-}".backup
+      dockerfile: Dockerfile.backup
     container_name: meu-espaco-backup
     restart: unless-stopped
     depends_on:
