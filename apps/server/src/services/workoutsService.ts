@@ -31,6 +31,7 @@ import {
   applyVolumeLayersToPlan,
   computePlanVolume,
   normalizeSetBlocksInput,
+  resolvePreservedSessionExerciseIds,
 } from '../utils/workoutVolume.js';
 
 export class WorkoutsService {
@@ -314,10 +315,17 @@ export class WorkoutsService {
   }
 
   updateSession(sessionId: string, patch: UpdateWorkoutSessionInput): WorkoutSession {
+    const existing = this.repo.getSessionById(sessionId);
+    if (!existing) throw notFound('Sessão de treino não encontrada.');
+
+    const preservedIds = patch.exercises
+      ? resolvePreservedSessionExerciseIds(existing.session.exercises, patch.exercises)
+      : [];
+
     const mappedExercises = patch.exercises?.map((e, idx) => {
       const normalized = normalizeSetBlocksInput(e.setBlocks, e.sets ?? 3, e.repRange ?? '8-12');
       return {
-        id: e.id || makeId('wse'),
+        id: preservedIds[idx] ?? e.id ?? makeId('wse'),
         exerciseId: e.exerciseId,
         sets: normalized.sets,
         repRange: normalized.repRange,
@@ -433,19 +441,22 @@ export class WorkoutsService {
       }
 
       if (item.action === 'add_sets') {
-        if (!item.sessionExerciseId) {
-          throw badRequest('Ajuste de séries precisa informar sessionExerciseId.');
-        }
-        const existsInSession = session.exercises.some((e) => e.id === item.sessionExerciseId);
-        if (!existsInSession) {
+        const targetEx =
+          (item.sessionExerciseId
+            ? session.exercises.find((e) => e.id === item.sessionExerciseId)
+            : undefined) ??
+          (item.exerciseId
+            ? session.exercises.find((e) => e.exerciseId === item.exerciseId)
+            : undefined);
+        if (!targetEx) {
           throw badRequest('Exercício da sessão não encontrado para ajuste de séries.');
         }
         return {
           id: item.id || makeId('wli'),
           sessionId: item.sessionId,
           action: 'add_sets',
-          sessionExerciseId: item.sessionExerciseId,
-          exerciseId: null,
+          sessionExerciseId: targetEx.id,
+          exerciseId: targetEx.exerciseId,
           setsDelta: item.setsDelta ?? 1,
           repRange: item.repRange ?? '8-12',
           setBlocks: [],

@@ -611,6 +611,49 @@ export class WorkoutsRepository {
             idx
           );
         });
+
+        // Reconcilia itens `add_sets` cujo `session_exercise_id` mudou mas o mesmo `exercise_id`
+        // continua presente na sessão atualizada.
+        const newIds = new Set(patch.exercises.map((ex) => ex.id));
+        const byExerciseId = new Map<string, string>();
+        for (const ex of patch.exercises) {
+          if (!byExerciseId.has(ex.exerciseId)) {
+            byExerciseId.set(ex.exerciseId, ex.id);
+          }
+        }
+        const layerAddSets = this.db
+          .prepare(
+            `SELECT id, session_exercise_id, exercise_id
+             FROM workout_layer_items
+             WHERE session_id = ? AND action = 'add_sets' AND exercise_id IS NOT NULL`
+          )
+          .all(sessionId) as Array<{
+          id: string;
+          session_exercise_id: string | null;
+          exercise_id: string;
+        }>;
+        const addedByOtherLayerIds = new Set(
+          (
+            this.db
+              .prepare(
+                `SELECT id FROM workout_layer_items WHERE session_id = ? AND action = 'add_exercise'`
+              )
+              .all(sessionId) as Array<{ id: string }>
+          ).map((r) => r.id)
+        );
+        const updLayerItem = this.db.prepare(
+          'UPDATE workout_layer_items SET session_exercise_id = ? WHERE id = ?'
+        );
+        for (const row of layerAddSets) {
+          const curTarget = row.session_exercise_id;
+          if (curTarget && (newIds.has(curTarget) || addedByOtherLayerIds.has(curTarget))) {
+            continue;
+          }
+          const matchedNewId = byExerciseId.get(row.exercise_id);
+          if (matchedNewId) {
+            updLayerItem.run(matchedNewId, row.id);
+          }
+        }
       }
 
       this.db
