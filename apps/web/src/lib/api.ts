@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  AuthLoginInput,
+  AuthLogoutResponse,
+  AuthOnboardingCompleteResponse,
+  AuthSessionResponse,
+  AuthSetupInput,
+  AuthStatusResponse,
   CalendarSettings,
   CalendarState,
   CreateDietFolderInput,
@@ -83,15 +89,61 @@ export interface SystemHealthResponse {
   time: string;
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+let inflightRefresh: Promise<boolean> | null = null;
+
 /**
- * Cliente HTTP genérico para chamadas JSON à API, tratando parsing seguro
- * e extraindo a mensagem de erro retornada pelo backend quando a resposta não é 2xx.
+ * Registra um callback global acionado quando uma requisição autenticada recebe
+ * HTTP 401 e a renovação automática via refresh token falha.
  */
-export async function api<T = unknown>(url: string, opts: RequestInit = {}): Promise<T> {
+export function registerUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+/**
+ * Tenta renovar silenciosamente o par de cookies de sessão via `/api/auth/refresh`,
+ * deduplicando chamadas simultâneas para evitar corrida entre requisições paralelas.
+ */
+async function attemptSilentRefresh(): Promise<boolean> {
+  if (!inflightRefresh) {
+    inflightRefresh = fetch('/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        inflightRefresh = null;
+      });
+  }
+  return inflightRefresh;
+}
+
+/**
+ * Cliente HTTP genérico para chamadas JSON à API, tratando parsing seguro,
+ * renovação automática de sessão em respostas 401 e extração de mensagens de erro.
+ */
+export async function api<T = unknown>(
+  url: string,
+  opts: RequestInit = {},
+  allowRefreshRetry = true
+): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     ...opts,
   });
+
+  if (res.status === 401 && allowRefreshRetry && !url.startsWith('/api/auth/')) {
+    const refreshed = await attemptSilentRefresh();
+    if (refreshed) {
+      return api<T>(url, opts, false);
+    }
+    unauthorizedHandler?.();
+  }
+
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -109,6 +161,31 @@ export async function api<T = unknown>(url: string, opts: RequestInit = {}): Pro
   return data as T;
 }
 
+export const authApi = {
+  getStatus: () => api<AuthStatusResponse>('/api/auth/status', {}, false),
+  setup: (payload: AuthSetupInput) =>
+    api<AuthSessionResponse>(
+      '/api/auth/setup',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+  login: (payload: AuthLoginInput) =>
+    api<AuthSessionResponse>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+  refresh: () =>
+    api<AuthSessionResponse>('/api/auth/refresh', { method: 'POST', body: '{}' }, false),
+  logout: () => api<AuthLogoutResponse>('/api/auth/logout', { method: 'POST', body: '{}' }, false),
+  completeOnboarding: () =>
+    api<AuthOnboardingCompleteResponse>(
+      '/api/auth/onboarding/complete',
+      { method: 'POST', body: '{}' },
+      true
+    ),
+};
+
 export const systemApi = {
   getHealth: () => api<SystemHealthResponse>('/api/health'),
 };
@@ -121,7 +198,15 @@ export const calendarApi = {
       body: JSON.stringify(payload),
     }),
   exportSummary: async () => {
-    const res = await fetch('/api/export/summary');
+    let res = await fetch('/api/export/summary', { credentials: 'same-origin' });
+    if (res.status === 401) {
+      const refreshed = await attemptSilentRefresh();
+      if (refreshed) {
+        res = await fetch('/api/export/summary', { credentials: 'same-origin' });
+      } else {
+        unauthorizedHandler?.();
+      }
+    }
     if (!res.ok) throw new Error('Falha ao exportar resumo');
     return res.text();
   },
@@ -340,14 +425,15 @@ export interface LiveSyncEvent {
 
 /**
  * Hook que mantém conexão SSE (`/api/events`) para sincronização em tempo real
- * entre abas/dispositivos e retorna se o canal está conectado.
+ * entre abas/dispositivos enquanto o usuário estiver autenticado.
  */
-export function useLiveSync(onEvent: (ev: LiveSyncEvent) => void): boolean {
+export function useLiveSync(onEvent: (ev: LiveSyncEvent) => void, enabled = true): boolean {
   const [connected, setConnected] = useState(true);
   const cbRef = useRef(onEvent);
   cbRef.current = onEvent;
 
   useEffect(() => {
+    if (!enabled) return;
     const es = new EventSource('/api/events');
     es.addEventListener('connected', () => setConnected(true));
     es.addEventListener('state-updated', (e) => {
@@ -360,7 +446,7 @@ export function useLiveSync(onEvent: (ev: LiveSyncEvent) => void): boolean {
     });
     es.onerror = () => setConnected(false);
     return () => es.close();
-  }, []);
+  }, [enabled]);
 
-  return connected;
+  return enabled ? connected : false;
 }

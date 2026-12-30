@@ -1,6 +1,132 @@
+import { ONBOARDING_TOUR_ARTICLE_SLUG } from '@meu-espaco/shared';
 import type { KnowledgeArticle } from './types';
 
 export const APP_TUTORIALS_ARTICLES: KnowledgeArticle[] = [
+  {
+    id: 'art-tour-sistema-meu-espaco',
+    slug: ONBOARDING_TOUR_ARTICLE_SLUG,
+    title: 'Bem-vindo ao Meu Espaço: tour completo pelo sistema',
+    subtitle:
+      'Entenda como os módulos de Calendário, Treinos, Dieta (TACO), Perfil & Peso e Biblioteca & Teoria se conectam no seu ambiente self-hosted e siga o passo a passo inicial.',
+    category: 'tutoriais',
+    readingMinutes: 6,
+    tags: ['Tour', 'Boas-vindas', 'Primeiros passos', 'Self-hosted', 'Guia inicial'],
+    featured: true,
+    keyTakeaways: [
+      'Tudo roda 100% local no seu servidor com SQLite e sincronização em tempo real entre abas e dispositivos.',
+      'Você pode explorar planos de treino, camadas de volume e dietas livremente: nada altera seu plano vigente até você clicar no botão verde Marcar como ativo.',
+      'Comece configurando seu Perfil corporal (Mifflin-St Jeor), depois ajuste seu Treino, sua Dieta e conecte ambos na aba Semana do Calendário.',
+      'Sempre que quiser revisar estes tutoriais ou os guias técnicos, abra Perfil → Biblioteca & Teoria no canto superior direito.',
+    ],
+    blocks: [
+      { type: 'heading', title: 'Os 5 pilares integrados do Meu Espaço' },
+      {
+        type: 'paragraph',
+        text: 'O Meu Espaço foi desenhado para centralizar sua rotina diária, seu planejamento de treino, sua alimentação e o acompanhamento corporal em um só lugar — sem assinaturas, sem nuvem obrigatória e pronto para uso tanto no computador quanto no celular.',
+      },
+      {
+        type: 'example_cards',
+        title: 'Mapa rápido dos módulos',
+        cards: [
+          {
+            badge: '1 · Calendário',
+            title: 'Rotinas, blocos e semana integrada',
+            subtitle: 'Templates de dia + banco de tarefas',
+            bullets: [
+              'Monte templates como Dia de Treino, Cardio ou Fim de Semana e arraste para a semana.',
+              'Compare rotinas lado a lado e imprima a grade em A4 paisagem.',
+              'Veja treino do dia e refeições da dieta unificados no Resumo do dia.',
+            ],
+          },
+          {
+            badge: '2 · Treinos',
+            title: 'Divisões, sinergias e Camadas de Volume',
+            subtitle: 'Catálogo offline com 138 exercícios',
+            bullets: [
+              'Organize fichas em pastas e combine 9 tipos de série (Work-set, Top Set, Back-off, Rest-Pause...).',
+              'Acompanhe o volume semanal em Total Fracionado (1.0× + 0.5×) ou Só Direto (1.0×).',
+              'Evolua o mesociclo com Camadas de Volume (± séries) sem duplicar a ficha.',
+            ],
+          },
+          {
+            badge: '3 · Dieta',
+            title: 'Refeições, equivalentes e Tabela TACO',
+            subtitle: 'Busca instantânea offline (FTS5)',
+            bullets: [
+              'Pesquise alimentos da Tabela TACO 4ª Ed. sem precisar de acentos e crie receitas/marmitas.',
+              'Cadastre opções equivalentes na mesma refeição para variar o cardápio sem somar calorias duplicadas.',
+              'Registre cada ajuste na Timeline de progressões e use a calculadora de Conversões.',
+            ],
+          },
+          {
+            badge: '4 · Perfil & Peso',
+            title: 'Mifflin-St Jeor e média móvel de 7 dias',
+            subtitle: 'Fonte única da verdade para metas',
+            bullets: [
+              'Calcule TMB e GET (TDEE) com recomendações guiadas de Cutting, Manutenção ou Lean Bulk.',
+              'Registre o peso diário em jejum, importe histórico em lote e acompanhe a tendência limpa de 7 dias.',
+              'Sincronize automaticamente o peso corporal com as metas em g/kg da aba Dieta.',
+            ],
+          },
+          {
+            badge: '5 · Biblioteca & Teoria',
+            title: 'Guias práticos e base científica',
+            subtitle: 'Sempre acessível pelo menu Perfil',
+            bullets: [
+              'Consulte artigos ilustrados sobre tensão mecânica, divisões, deload, macros e nutrient timing.',
+              'Use a aba Guias do App para tutoriais passo a passo com capturas de tela.',
+              'Busque qualquer termo instantaneamente sem precisar de acentos.',
+            ],
+          },
+        ],
+      },
+      { type: 'heading', title: 'Ordem recomendada para configurar em 10 minutos' },
+      {
+        type: 'list',
+        ordered: true,
+        items: [
+          'Abra Perfil → Gasto energético e metas (canto superior direito): preencha sexo, idade, altura, peso e rotina de atividade para definir seu TDEE e aplicar as metas iniciais na Dieta.',
+          'Abra Perfil → Monitoramento de peso: registre sua pesagem inicial (ou importe suas anotações antigas) para inaugurar sua curva de média móvel de 7 dias.',
+          'Vá na aba Treinos: escolha ou adapte uma ficha, ajuste os exercícios e distribua as sessões nos dias da semana. Quando estiver pronta, clique em Marcar como ativo e depois em Sincronizar.',
+          'Vá na aba Dieta: revise o template inicial ou crie sua dieta usando a busca offline da Tabela TACO e opções equivalentes por refeição. Clique em Marcar como ativo na dieta vigente.',
+          'Vá na aba Calendário → Semana: arraste seus templates de dia para Segunda a Domingo e clique em Resumo do dia para conferir horários, treino e refeições juntos.',
+        ],
+      },
+      {
+        type: 'image',
+        src: '/guides/01-calendario-semana.png',
+        alt: 'Visão semanal do Calendário integrando rotina, treino e dieta no Meu Espaço',
+        caption:
+          'Calendário → Semana: o ponto de encontro entre seus blocos de horário, a sessão de treino do dia e o resumo calórico da dieta.',
+      },
+      { type: 'heading', title: 'Boas práticas para aproveitar melhor o app' },
+      {
+        type: 'callout',
+        variant: 'app',
+        title: 'Pré-visualização segura: explore sem medo',
+        text: 'Tanto em Treinos quanto em Dieta, clicar em outra ficha, camada de volume ou etapa da timeline abre apenas uma pré-visualização. O plano que alimenta sua semana só muda quando você confirma no botão verde Marcar como ativo.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Consulte seus dados com IA quando quiser',
+        text: 'No topo direito, o botão IA permite copiar um resumo estruturado em Markdown do seu treino, dieta, peso e rotina (ou expor endpoints somente-leitura protegidos por AI_READ_TOKEN) para analisar ajustes com Gemini ou ChatGPT.',
+      },
+      {
+        type: 'callout',
+        variant: 'quote',
+        title: 'Quer aprofundar agora?',
+        text: 'Logo abaixo deste artigo você pode avançar para os dois tutoriais ilustrados detalhados: o guia prático de TDEE, peso e dieta, e o guia de sinergias musculares, camadas de volume e calendário.',
+      },
+    ],
+    references: [
+      {
+        label: 'Documentação e arquitetura do Meu Espaço',
+        author: 'Guias integrados da plataforma',
+        note: 'Aplicação self-hosted com SQLite local, backup automático e sessão autenticada de longa duração.',
+      },
+    ],
+  },
   {
     id: 'art-tutorial-tdee-peso-dieta',
     slug: 'tutorial-tdee-peso-e-dieta-no-app',

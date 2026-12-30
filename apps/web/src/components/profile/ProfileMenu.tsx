@@ -1,4 +1,5 @@
-import { BookOpen, Calculator, Scale, User } from 'lucide-react';
+import type { AuthUser } from '@meu-espaco/shared';
+import { BookOpen, Calculator, LogOut, Scale, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { KNOWLEDGE_ARTICLE_COUNT } from '../../data/knowledge/types';
 
@@ -7,6 +8,8 @@ export interface ProfileMenuProps {
   onOpenEnergyProfile: () => void;
   onOpenKnowledge: () => void;
   knowledgeActive?: boolean;
+  user?: AuthUser | null;
+  onLogout?: () => void;
 }
 
 /**
@@ -19,6 +22,8 @@ export function ProfileMenu({
   onOpenEnergyProfile,
   onOpenKnowledge,
   knowledgeActive = false,
+  user = null,
+  onLogout,
 }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -65,9 +70,16 @@ export function ProfileMenu({
           role="menu"
           className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-xl"
         >
-          <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Meu perfil
-          </div>
+          {user ? (
+            <div className="mb-1.5 rounded-xl bg-[var(--bg-subtle)] px-3 py-2">
+              <div className="truncate text-sm font-semibold text-[var(--text)]">{user.name}</div>
+              <div className="truncate text-xs text-[var(--text-secondary)]">{user.email}</div>
+            </div>
+          ) : (
+            <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Meu perfil
+            </div>
+          )}
 
           <button
             type="button"
@@ -145,6 +157,24 @@ export function ProfileMenu({
               </span>
             </span>
           </button>
+
+          {onLogout && (
+            <>
+              <div className="my-1.5 border-t border-[var(--border)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onLogout();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold text-[var(--danger)] transition hover:bg-[var(--danger-soft)] cursor-pointer"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>Sair da conta</span>
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
