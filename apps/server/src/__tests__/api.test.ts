@@ -941,4 +941,86 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
     await reqJson(`/api/workouts/plans/${dup.data.id}`, { method: 'DELETE' });
     await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
   });
+
+  it('persists exerciseId on add_sets layer items and preserves sessionExerciseId links across session edits (Issue #20)', async () => {
+    const plan = await reqJson<{ id: string }>('/api/workouts/plans', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Teste Vínculo Camadas', active: false }),
+    });
+    assert.equal(plan.status, 201);
+
+    const session = await reqJson<{
+      id: string;
+      exercises: Array<{ id: string; exerciseId: string }>;
+    }>(`/api/workouts/plans/${plan.data.id}/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Upper Teste',
+        exercises: [
+          { exerciseId: 'ex_supino_reto_barra', sets: 2, repRange: '6-10' },
+          { exerciseId: 'ex_elev_lateral_halter', sets: 2, repRange: '10-15' },
+        ],
+      }),
+    });
+    assert.equal(session.status, 201);
+    const originalBenchId = session.data.exercises[0].id;
+
+    // Cria camada +Séries sem enviar exerciseId explicitamente -> servidor deve preencher automaticamente
+    const layer = await reqJson<{
+      id: string;
+      items: Array<{ sessionExerciseId: string | null; exerciseId: string | null; exercise?: { name: string } }>;
+    }>(`/api/workouts/plans/${plan.data.id}/layers`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Camada 2 — +Volume',
+        items: [
+          {
+            sessionId: session.data.id,
+            action: 'add_sets',
+            sessionExerciseId: originalBenchId,
+            setsDelta: 2,
+          },
+        ],
+      }),
+    });
+    assert.equal(layer.status, 201);
+    assert.equal(layer.data.items[0].sessionExerciseId, originalBenchId);
+    assert.equal(layer.data.items[0].exerciseId, 'ex_supino_reto_barra');
+    assert.ok(layer.data.items[0].exercise?.name);
+
+    // Edita a sessão SEM informar os IDs dos exercícios (simulando payload de API/recriação)
+    const editedSession = await reqJson<{
+      exercises: Array<{ id: string; exerciseId: string; sets: number }>;
+    }>(`/api/workouts/sessions/${session.data.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: 'Upper Teste',
+        exercises: [
+          { exerciseId: 'ex_elev_lateral_halter', sets: 2, repRange: '10-15' },
+          { exerciseId: 'ex_supino_reto_barra', sets: 3, repRange: '6-10' },
+        ],
+      }),
+    });
+    assert.equal(editedSession.status, 200);
+    const preservedBench = editedSession.data.exercises.find(
+      (e) => e.exerciseId === 'ex_supino_reto_barra'
+    )!;
+    assert.equal(preservedBench.id, originalBenchId);
+
+    // Ativa a camada e confirma que +2 séries ainda somam sobre o Supino (3 + 2 = 5 + 2 elev lateral = 7)
+    const updatedPlan = await reqJson<{ volume: { totalDirectSets: number } }>(
+      `/api/workouts/plans/${plan.data.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          weekSchedule: { seg: session.data.id },
+          activeLayerId: layer.data.id,
+        }),
+      }
+    );
+    assert.equal(updatedPlan.status, 200);
+    assert.equal(updatedPlan.data.volume.totalDirectSets, 7);
+
+    await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
+  });
 });
