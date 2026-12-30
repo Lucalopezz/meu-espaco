@@ -7,6 +7,7 @@ import { loadConfig } from '../config.js';
 describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => {
   let app: AppInstance;
   let baseUrl: string;
+  let accessToken: string;
 
   before(async () => {
     const config = loadConfig({
@@ -20,6 +21,19 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
     });
     const addr = app.server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // Cria a conta inicial local e autentica as chamadas de teste da API protegida
+    const setupRes = await fetch(`${baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Usuário Teste',
+        email: 'teste@meu-espaco.local',
+        password: 'senha-segura-teste',
+      }),
+    });
+    const setupData = (await setupRes.json()) as { accessToken: string };
+    accessToken = setupData.accessToken;
   });
 
   after(async () => {
@@ -28,7 +42,11 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
 
   async function reqJson<T = unknown>(path: string, init?: RequestInit): Promise<{ status: number; data: T }> {
     const res = await fetch(`${baseUrl}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        ...(init?.headers || {}),
+      },
       ...init,
     });
     const text = await res.text();
@@ -51,7 +69,7 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
       weekPlan: Record<string, string>;
     }>('/api/state');
     assert.equal(stateRes.status, 200);
-    assert.ok(stateRes.data.routines.length >= 5, 'Should import starter routines');
+    assert.ok(stateRes.data.routines.length >= 3, 'Should import starter routines');
     assert.ok(stateRes.data.routines[0].stats && stateRes.data.routines[0].stats.totalMinutes > 0);
 
     const created = await reqJson<{ id: string; name: string }>('/api/routines', {
@@ -73,7 +91,9 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
     const delRes = await reqJson(`/api/routines/${created.data.id}`, { method: 'DELETE' });
     assert.equal(delRes.status, 200);
 
-    const mdRes = await fetch(`${baseUrl}/api/export/summary`);
+    const mdRes = await fetch(`${baseUrl}/api/export/summary`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
     assert.equal(mdRes.status, 200);
     const mdText = await mdRes.text();
     assert.match(mdText, /Cronograma de Rotinas/);

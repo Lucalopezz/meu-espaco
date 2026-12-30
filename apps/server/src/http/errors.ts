@@ -32,3 +32,10 @@ export function unauthorized(message: string): HttpError {
 export function notFound(message: string): HttpError {
   return new HttpError(404, message);
 }
+
+/**
+ * Cria um `HttpError` com status 409 (Conflict).
+ */
+export function conflict(message: string): HttpError {
+  return new HttpError(409, message);
+}

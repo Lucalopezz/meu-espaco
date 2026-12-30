@@ -468,6 +468,36 @@ const MIGRATIONS: Migration[] = [
       WHERE action = 'add_sets' AND exercise_id IS NULL AND session_exercise_id IS NOT NULL;
     `,
   },
+  {
+    version: 12,
+    name: '012_local_auth',
+    sql: `
+      -- Issue #37: Autenticação local self-hosted com sessões longas (access + refresh token)
+      -- e rastreamento de onboarding inicial para redirecionamento ao tour do sistema.
+      CREATE TABLE IF NOT EXISTS auth_users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        onboarding_completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS auth_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        refresh_token_hash TEXT NOT NULL UNIQUE,
+        user_agent TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        last_used_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        revoked_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);
+    `,
+  },
 ];
 
 /**
