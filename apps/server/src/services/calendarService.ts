@@ -18,7 +18,7 @@ import type {
 } from '@meu-espaco/shared';
 import { badRequest, notFound } from '../http/errors.js';
 import { makeId } from '../http/utils.js';
-import type { CalendarRepository } from '../repositories/calendarRepo.js';
+import type { CalendarRepository } from '../repositories/calendar/index.js';
 import {
   computeRoutineStats,
   formatCalendarMarkdownSummary,

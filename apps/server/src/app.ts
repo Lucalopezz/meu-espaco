@@ -11,11 +11,11 @@ import { HttpError } from './http/errors.js';
 import { Router } from './http/router.js';
 import { SseHub } from './http/sse.js';
 import { sendJson, sendNoContent, serveStaticSpa } from './http/utils.js';
-import { CalendarRepository } from './repositories/calendarRepo.js';
-import { DietRepository } from './repositories/dietRepo.js';
+import { CalendarRepository } from './repositories/calendar/index.js';
+import { DietRepository } from './repositories/diet/index.js';
 import { IntegrationRepository } from './repositories/integrationRepo.js';
 import { ProfileRepository } from './repositories/profileRepo.js';
-import { WorkoutsRepository } from './repositories/workoutsRepo.js';
+import { WorkoutsRepository } from './repositories/workouts/index.js';
 import { registerAiRoutes } from './routes/aiRoutes.js';
 import { registerCalendarRoutes } from './routes/calendarRoutes.js';
 import { registerDietRoutes } from './routes/dietRoutes.js';
@@ -62,7 +62,7 @@ export function createApp(config: AppConfig): AppInstance {
   const calendarService = new CalendarService(calendarRepo);
   const workoutsService = new WorkoutsService(workoutsRepo);
   const dietService = new DietService(dietRepo);
-  const profileService = new ProfileService(profileRepo, dietRepo);
+  const profileService = new ProfileService(profileRepo, dietRepo.meta);
   const integrationService = new IntegrationService(
     integrationRepo,
     calendarService,

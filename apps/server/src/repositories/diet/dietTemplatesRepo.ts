@@ -1,0 +1,404 @@
+import type { DietGoalType } from '@meu-espaco/shared';
+import type { Db } from '../../db/index.js';
+import { withTransaction } from '../../db/index.js';
+import type {
+  RawDietMealAlternativeRow,
+  RawDietMealItemRow,
+  RawDietMealRow,
+  RawDietTemplateRevisionRow,
+  RawDietTemplateRow,
+  UpdateRevisionSnapshotInput,
+} from './types.js';
+
+/**
+ * Repositório dedicado aos templates de dieta (`diet_templates`), suas refeições,
+ * opções equivalentes/substitutivas e timeline de revisões/progressões (`diet_template_revisions`).
+ */
+export class DietTemplatesRepository {
+  constructor(private readonly db: Db) {}
+
+  listRawTemplates(): RawDietTemplateRow[] {
+    const tplRows = this.db
+      .prepare('SELECT * FROM diet_templates ORDER BY active DESC, created_at ASC')
+      .all() as Array<{
+      id: string;
+      name: string;
+      subtitle: string;
+      goal_type: string;
+      color: string;
+      active: number;
+      visible: number;
+      notes: string;
+      current_stage_label: string;
+      active_revision_id: string | null;
+      folder_id: string | null;
+      created_at: string;
+      updated_at: string;
+    }>;
+
+    const mealRows = this.db
+      .prepare('SELECT * FROM diet_meals ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{
+      id: string;
+      template_id: string;
+      name: string;
+      suggested_time: string | null;
+      notes: string;
+      sort_order: number;
+    }>;
+
+    const itemRows = this.db
+      .prepare('SELECT * FROM diet_meal_items ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{
+      id: string;
+      meal_id: string;
+      item_type: string;
+      food_id: string | null;
+      recipe_id: string | null;
+      grams: number;
+      servings: number | null;
+      notes: string;
+      sort_order: number;
+    }>;
+
+    const altRows = this.db
+      .prepare('SELECT * FROM diet_meal_alternatives ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{
+      id: string;
+      meal_id: string;
+      name: string;
+      notes: string;
+      sort_order: number;
+    }>;
+
+    const altItemRows = this.db
+      .prepare('SELECT * FROM diet_meal_alternative_items ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{
+      id: string;
+      alternative_id: string;
+      item_type: string;
+      food_id: string | null;
+      recipe_id: string | null;
+      grams: number;
+      servings: number | null;
+      notes: string;
+      sort_order: number;
+    }>;
+
+    const revRows = this.db
+      .prepare('SELECT * FROM diet_template_revisions ORDER BY version_number ASC, created_at ASC')
+      .all() as Array<{
+      id: string;
+      template_id: string;
+      version_number: number;
+      label: string;
+      notes: string;
+      snapshot_json: string;
+      totals_kcal: number;
+      totals_protein_g: number;
+      totals_carbs_g: number;
+      totals_fat_g: number;
+      totals_fiber_g: number;
+      created_at: string;
+    }>;
+
+    const itemsByAlt = new Map<string, RawDietMealItemRow[]>();
+    for (const ai of altItemRows) {
+      const list = itemsByAlt.get(ai.alternative_id) ?? [];
+      list.push({
+        id: ai.id,
+        itemType: ai.item_type as 'food' | 'recipe',
+        foodId: ai.food_id,
+        recipeId: ai.recipe_id,
+        grams: Number(ai.grams),
+        servings: ai.servings === null ? null : Number(ai.servings),
+        notes: ai.notes,
+        sortOrder: Number(ai.sort_order),
+      });
+      itemsByAlt.set(ai.alternative_id, list);
+    }
+
+    const altsByMeal = new Map<string, RawDietMealAlternativeRow[]>();
+    for (const a of altRows) {
+      const list = altsByMeal.get(a.meal_id) ?? [];
+      list.push({
+        id: a.id,
+        mealId: a.meal_id,
+        name: a.name,
+        notes: a.notes,
+        sortOrder: Number(a.sort_order),
+        items: itemsByAlt.get(a.id) ?? [],
+      });
+      altsByMeal.set(a.meal_id, list);
+    }
+
+    const itemsByMeal = new Map<string, RawDietMealItemRow[]>();
+    for (const i of itemRows) {
+      const list = itemsByMeal.get(i.meal_id) ?? [];
+      list.push({
+        id: i.id,
+        itemType: i.item_type as 'food' | 'recipe',
+        foodId: i.food_id,
+        recipeId: i.recipe_id,
+        grams: Number(i.grams),
+        servings: i.servings === null ? null : Number(i.servings),
+        notes: i.notes,
+        sortOrder: Number(i.sort_order),
+      });
+      itemsByMeal.set(i.meal_id, list);
+    }
+
+    const mealsByTpl = new Map<string, RawDietMealRow[]>();
+    for (const m of mealRows) {
+      const list = mealsByTpl.get(m.template_id) ?? [];
+      list.push({
+        id: m.id,
+        templateId: m.template_id,
+        name: m.name,
+        suggestedTime: m.suggested_time,
+        notes: m.notes,
+        sortOrder: Number(m.sort_order),
+        items: itemsByMeal.get(m.id) ?? [],
+        alternatives: altsByMeal.get(m.id) ?? [],
+      });
+      mealsByTpl.set(m.template_id, list);
+    }
+
+    const revsByTpl = new Map<string, RawDietTemplateRevisionRow[]>();
+    for (const r of revRows) {
+      const list = revsByTpl.get(r.template_id) ?? [];
+      list.push({
+        id: r.id,
+        templateId: r.template_id,
+        versionNumber: Number(r.version_number),
+        label: r.label,
+        notes: r.notes,
+        snapshotJson: r.snapshot_json,
+        totalsKcal: Number(r.totals_kcal),
+        totalsProteinG: Number(r.totals_protein_g),
+        totalsCarbsG: Number(r.totals_carbs_g),
+        totalsFatG: Number(r.totals_fat_g),
+        totalsFiberG: Number(r.totals_fiber_g),
+        createdAt: r.created_at,
+      });
+      revsByTpl.set(r.template_id, list);
+    }
+
+    return tplRows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      subtitle: t.subtitle,
+      goalType: t.goal_type as DietGoalType,
+      color: t.color,
+      active: Boolean(t.active),
+      visible: Boolean(t.visible),
+      notes: t.notes,
+      currentStageLabel: t.current_stage_label ?? '',
+      activeRevisionId: t.active_revision_id ?? null,
+      folderId: t.folder_id ?? null,
+      createdAt: t.created_at,
+      updatedAt: t.updated_at,
+      meals: mealsByTpl.get(t.id) ?? [],
+      revisions: revsByTpl.get(t.id) ?? [],
+    }));
+  }
+
+  getRawTemplateById(id: string): RawDietTemplateRow | null {
+    return this.listRawTemplates().find((t) => t.id === id) ?? null;
+  }
+
+  /**
+   * Salva (cria ou atualiza) um template de dieta em transação, garantindo exclusividade
+   * do flag `active` e substituindo refeições/alternativas quando `replaceMeals` for verdadeiro.
+   */
+  saveTemplate(tpl: RawDietTemplateRow, isUpdate: boolean, replaceMeals: boolean): RawDietTemplateRow {
+    withTransaction(this.db, () => {
+      if (tpl.active) {
+        this.db.prepare('UPDATE diet_templates SET active = 0 WHERE id != ?').run(tpl.id);
+      }
+
+      if (isUpdate) {
+        this.db
+          .prepare(
+            `UPDATE diet_templates
+             SET name = ?, subtitle = ?, goal_type = ?, color = ?, active = ?, visible = ?, notes = ?, current_stage_label = ?, active_revision_id = ?, folder_id = ?, updated_at = ?
+             WHERE id = ?`
+          )
+          .run(
+            tpl.name,
+            tpl.subtitle,
+            tpl.goalType,
+            tpl.color,
+            tpl.active ? 1 : 0,
+            tpl.visible ? 1 : 0,
+            tpl.notes,
+            tpl.currentStageLabel,
+            tpl.activeRevisionId,
+            tpl.folderId ?? null,
+            tpl.updatedAt,
+            tpl.id
+          );
+      } else {
+        this.db
+          .prepare(
+            `INSERT INTO diet_templates
+             (id, name, subtitle, goal_type, color, active, visible, notes, current_stage_label, active_revision_id, folder_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            tpl.id,
+            tpl.name,
+            tpl.subtitle,
+            tpl.goalType,
+            tpl.color,
+            tpl.active ? 1 : 0,
+            tpl.visible ? 1 : 0,
+            tpl.notes,
+            tpl.currentStageLabel,
+            tpl.activeRevisionId,
+            tpl.folderId ?? null,
+            tpl.createdAt,
+            tpl.updatedAt
+          );
+      }
+
+      if (replaceMeals) {
+        this.db.prepare('DELETE FROM diet_meals WHERE template_id = ?').run(tpl.id);
+        const insMeal = this.db.prepare(
+          `INSERT INTO diet_meals (id, template_id, name, suggested_time, notes, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        );
+        const insItem = this.db.prepare(
+          `INSERT INTO diet_meal_items
+           (id, meal_id, item_type, food_id, recipe_id, grams, servings, notes, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        const insAlt = this.db.prepare(
+          `INSERT INTO diet_meal_alternatives (id, meal_id, name, notes, sort_order)
+           VALUES (?, ?, ?, ?, ?)`
+        );
+        const insAltItem = this.db.prepare(
+          `INSERT INTO diet_meal_alternative_items
+           (id, alternative_id, item_type, food_id, recipe_id, grams, servings, notes, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+
+        tpl.meals.forEach((m, mIdx) => {
+          insMeal.run(m.id, tpl.id, m.name, m.suggestedTime, m.notes, mIdx);
+          m.items.forEach((i, iIdx) => {
+            insItem.run(
+              i.id,
+              m.id,
+              i.itemType,
+              i.foodId,
+              i.recipeId,
+              i.grams,
+              i.servings,
+              i.notes,
+              iIdx
+            );
+          });
+          m.alternatives.forEach((alt, aIdx) => {
+            insAlt.run(alt.id, m.id, alt.name, alt.notes, aIdx);
+            alt.items.forEach((ai, aiIdx) => {
+              insAltItem.run(
+                ai.id,
+                alt.id,
+                ai.itemType,
+                ai.foodId,
+                ai.recipeId,
+                ai.grams,
+                ai.servings,
+                ai.notes,
+                aiIdx
+              );
+            });
+          });
+        });
+      }
+    });
+    return this.getRawTemplateById(tpl.id)!;
+  }
+
+  addRevision(revision: RawDietTemplateRevisionRow): void {
+    this.db
+      .prepare(
+        `INSERT INTO diet_template_revisions
+         (id, template_id, version_number, label, notes, snapshot_json, totals_kcal, totals_protein_g, totals_carbs_g, totals_fat_g, totals_fiber_g, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        revision.id,
+        revision.templateId,
+        revision.versionNumber,
+        revision.label,
+        revision.notes,
+        revision.snapshotJson,
+        revision.totalsKcal,
+        revision.totalsProteinG,
+        revision.totalsCarbsG,
+        revision.totalsFatG,
+        revision.totalsFiberG,
+        revision.createdAt
+      );
+  }
+
+  updateRevisionSnapshot(
+    templateId: string,
+    revisionId: string,
+    snapshot: UpdateRevisionSnapshotInput
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE diet_template_revisions
+         SET snapshot_json = ?, totals_kcal = ?, totals_protein_g = ?, totals_carbs_g = ?, totals_fat_g = ?, totals_fiber_g = ?
+         WHERE id = ? AND template_id = ?`
+      )
+      .run(
+        snapshot.snapshotJson,
+        snapshot.totalsKcal,
+        snapshot.totalsProteinG,
+        snapshot.totalsCarbsG,
+        snapshot.totalsFatG,
+        snapshot.totalsFiberG,
+        revisionId,
+        templateId
+      );
+  }
+
+  deleteRevision(templateId: string, revisionId: string): boolean {
+    let deleted = false;
+    withTransaction(this.db, () => {
+      this.db
+        .prepare(
+          'UPDATE diet_templates SET active_revision_id = NULL WHERE id = ? AND active_revision_id = ?'
+        )
+        .run(templateId, revisionId);
+      const info = this.db
+        .prepare('DELETE FROM diet_template_revisions WHERE id = ? AND template_id = ?')
+        .run(revisionId, templateId);
+      deleted = Number(info.changes) > 0;
+    });
+    return deleted;
+  }
+
+  /**
+   * Remove um template de dieta limpando vínculos em `routines` e `week_plan`.
+   */
+  deleteTemplate(id: string): boolean {
+    let deleted = false;
+    withTransaction(this.db, () => {
+      this.db
+        .prepare(
+          'UPDATE routines SET default_diet_template_id = NULL WHERE default_diet_template_id = ?'
+        )
+        .run(id);
+      this.db
+        .prepare('UPDATE week_plan SET diet_template_id = NULL WHERE diet_template_id = ?')
+        .run(id);
+      const info = this.db.prepare('DELETE FROM diet_templates WHERE id = ?').run(id);
+      deleted = Number(info.changes) > 0;
+    });
+    return deleted;
+  }
+}

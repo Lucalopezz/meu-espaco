@@ -26,7 +26,7 @@ import type {
 } from '@meu-espaco/shared';
 import { badRequest, notFound } from '../http/errors.js';
 import { makeId } from '../http/utils.js';
-import type { WorkoutsRepository } from '../repositories/workoutsRepo.js';
+import type { WorkoutsRepository } from '../repositories/workouts/index.js';
 import {
   applyVolumeLayersToPlan,
   computePlanVolume,

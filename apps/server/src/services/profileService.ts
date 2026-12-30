@@ -10,7 +10,7 @@ import type {
 } from '@meu-espaco/shared';
 import { badRequest, notFound } from '../http/errors.js';
 import { makeId } from '../http/utils.js';
-import type { DietRepository } from '../repositories/dietRepo.js';
+import type { NutritionGoalsStore } from '../repositories/diet/index.js';
 import type { ProfileRepository } from '../repositories/profileRepo.js';
 import {
   buildCalorieGoalSuggestions,
@@ -22,7 +22,7 @@ import { computeWeightStats, parseWeightLogsBulkText } from '../utils/weight.js'
 export class ProfileService {
   constructor(
     private readonly profileRepo: ProfileRepository,
-    private readonly dietRepo: DietRepository
+    private readonly goalsStore: NutritionGoalsStore
   ) {}
 
   /**
@@ -32,7 +32,7 @@ export class ProfileService {
    */
   getProfile(): UserProfile {
     const raw = this.profileRepo.getProfileRow();
-    const nutritionGoals = this.dietRepo.getGoals();
+    const nutritionGoals = this.goalsStore.getGoals();
     const bodyWeightKg = nutritionGoals.bodyWeightKg;
 
     const bmrKcal = calculateMifflinStJeorBmr(bodyWeightKg, raw.heightCm, raw.age, raw.sex);
@@ -70,7 +70,7 @@ export class ProfileService {
    */
   updateProfile(input: UpdateUserProfileInput): UserProfile {
     const cur = this.profileRepo.getProfileRow();
-    const curGoals = this.dietRepo.getGoals();
+    const curGoals = this.goalsStore.getGoals();
     const now = new Date().toISOString();
 
     const nextProfile = {

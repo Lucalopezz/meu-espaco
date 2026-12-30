@@ -26,7 +26,7 @@ import type {
   RawDietMealAlternativeRow,
   RawDietMealItemRow,
   RawDietTemplateRow,
-} from '../repositories/dietRepo.js';
+} from '../repositories/diet/index.js';
 import { hydrateDietTemplate, hydrateRecipe } from '../utils/nutrition.js';
 
 export class DietService {

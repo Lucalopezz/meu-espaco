@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { loadConfig } from '../../config.js';
 import { initDatabase, type DatabaseContext } from '../../db/index.js';
 import { HttpError } from '../../http/errors.js';
-import { CalendarRepository } from '../../repositories/calendarRepo.js';
-import { DietRepository } from '../../repositories/dietRepo.js';
+import { CalendarRepository } from '../../repositories/calendar/index.js';
+import { DietRepository } from '../../repositories/diet/index.js';
 import { IntegrationRepository } from '../../repositories/integrationRepo.js';
 import { ProfileRepository } from '../../repositories/profileRepo.js';
-import { WorkoutsRepository } from '../../repositories/workoutsRepo.js';
+import { WorkoutsRepository } from '../../repositories/workouts/index.js';
 import { CalendarService } from '../../services/calendarService.js';
 import { DietService } from '../../services/dietService.js';
 import { IntegrationService } from '../../services/integrationService.js';
@@ -34,7 +34,7 @@ describe('Integration — Services + SQLite Repositories', () => {
     calendarService = new CalendarService(calendarRepo);
     workoutsService = new WorkoutsService(workoutsRepo);
     dietService = new DietService(dietRepo);
-    profileService = new ProfileService(profileRepo, dietRepo);
+    profileService = new ProfileService(profileRepo, dietRepo.meta);
     integrationService = new IntegrationService(
       integrationRepo,
       calendarService,

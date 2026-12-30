@@ -15,7 +15,7 @@ import type {
   RawDietTemplateRevisionRow,
   RawDietTemplateRow,
   RawRecipeRow,
-} from '../repositories/dietRepo.js';
+} from '../repositories/diet/index.js';
 
 /**
  * Cria um objeto de nutrientes zerado para servir de acumulador em somatórios.
