@@ -6,7 +6,7 @@ import { ProfileModal } from './components/profile/ProfileModal';
 import { WeightModal } from './components/profile/WeightModal';
 import { AiShareModal } from './components/ui/AiShareModal';
 import { useToast } from './components/ui/Toast';
-import { useLiveSync, type LiveSyncEvent } from './lib/api';
+import { systemApi, useLiveSync, type LiveSyncEvent } from './lib/api';
 
 const WorkoutsModule = lazy(() =>
   import('./components/workouts/WorkoutsModule').then((m) => ({ default: m.WorkoutsModule }))
@@ -56,6 +56,27 @@ export function App() {
   const [aiShareOpen, setAiShareOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>(
+    typeof __APP_VERSION__ === 'string' && __APP_VERSION__ ? __APP_VERSION__ : '1.9.0'
+  );
+  const [releaseUrl, setReleaseUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    systemApi
+      .getHealth()
+      .then((health) => {
+        if (!active) return;
+        if (health.version) setAppVersion(health.version);
+        if (health.releaseUrl) setReleaseUrl(health.releaseUrl);
+      })
+      .catch(() => {
+        // Mantém a versão embutida no build em caso de falha transitória
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -111,9 +132,21 @@ export function App() {
               <span className="text-base font-bold tracking-tight text-[var(--text)]">
                 Meu Espaço
               </span>
-              <span className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                v1.0
-              </span>
+              {releaseUrl ? (
+                <a
+                  href={releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Versão v${appVersion} — ver release no GitHub`}
+                  className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+                >
+                  v{appVersion}
+                </a>
+              ) : (
+                <span className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                  v{appVersion}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
               <span

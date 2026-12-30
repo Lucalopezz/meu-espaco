@@ -72,6 +72,17 @@ export interface DeletedResponse {
   deleted: string;
 }
 
+export interface SystemHealthResponse {
+  ok: boolean;
+  service: string;
+  version: string;
+  localVersion?: string;
+  githubRelease?: string | null;
+  releaseUrl?: string | null;
+  port: number;
+  time: string;
+}
+
 /**
  * Cliente HTTP genérico para chamadas JSON à API, tratando parsing seguro
  * e extraindo a mensagem de erro retornada pelo backend quando a resposta não é 2xx.
@@ -97,6 +108,10 @@ export async function api<T = unknown>(url: string, opts: RequestInit = {}): Pro
   }
   return data as T;
 }
+
+export const systemApi = {
+  getHealth: () => api<SystemHealthResponse>('/api/health'),
+};
 
 export const calendarApi = {
   getState: () => api<CalendarState>('/api/state'),
