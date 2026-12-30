@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   buildEffectiveSessionsForPlan,
   previewSessionWithDraftItems,
+  resolveLayerTargetExercise,
 } from '../../lib/workoutLayers';
 import { Modal } from '../ui/Modal';
 
@@ -177,16 +178,21 @@ export function VolumeLayersModal({
 
   const previousLayerLabel = previousLayer ? previousLayer.name : 'Camada 1 — Base';
 
-  const addSetsAdjustment = (sessionId: string, sessionExerciseId: string) => {
+  const addSetsAdjustment = (sessionId: string, sessionExerciseId: string, exerciseId: string) => {
     const existingIdx = items.findIndex(
       (i) =>
         i.action === 'add_sets' &&
         i.sessionId === sessionId &&
-        i.sessionExerciseId === sessionExerciseId
+        (i.sessionExerciseId === sessionExerciseId ||
+          (i.exerciseId !== null && i.exerciseId === exerciseId))
     );
     if (existingIdx !== -1) {
       setItems((prev) =>
-        prev.map((x, idx) => (idx === existingIdx ? { ...x, setsDelta: x.setsDelta + 1 } : x))
+        prev.map((x, idx) =>
+          idx === existingIdx
+            ? { ...x, sessionExerciseId, exerciseId, setsDelta: x.setsDelta + 1 }
+            : x
+        )
       );
       return;
     }
@@ -196,7 +202,7 @@ export function VolumeLayersModal({
         sessionId,
         action: 'add_sets',
         sessionExerciseId,
-        exerciseId: null,
+        exerciseId,
         setsDelta: 1,
         repRange: '8-12',
         baseLoadKg: null,
@@ -328,10 +334,11 @@ export function VolumeLayersModal({
             <div className="space-y-2">
               {items.map((item, idx) => {
                 const prevSession = previousSessionMap.get(item.sessionId);
-                const prevEx =
+                const resolvedAddSets =
                   item.action === 'add_sets'
-                    ? prevSession?.exercises.find((e) => e.id === item.sessionExerciseId)
+                    ? resolveLayerTargetExercise(prevSession, item, exerciseMap)
                     : null;
+                const prevEx = resolvedAddSets?.targetExercise ?? null;
                 const extraEx =
                   item.action === 'add_exercise' && item.exerciseId
                     ? exerciseMap.get(item.exerciseId)
@@ -341,7 +348,11 @@ export function VolumeLayersModal({
                 return (
                   <div
                     key={`${item.sessionId}-${item.action}-${idx}`}
-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs"
+                    className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                      resolvedAddSets?.isOrphaned
+                        ? 'border-[var(--warn)]/60 bg-[var(--warn-soft)]/30'
+                        : 'border-[var(--border)] bg-[var(--bg)]'
+                    }`}
                   >
                     <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
                       {prevSession?.name ?? 'Sessão'}
@@ -355,16 +366,61 @@ export function VolumeLayersModal({
                     >
                       {item.action === 'add_exercise' ? '+ Exercício' : '+ Séries'}
                     </span>
-                    <div className="min-w-[140px] flex-1 font-semibold text-[var(--text)]">
+                    <div className="min-w-[160px] flex-1 font-semibold text-[var(--text)]">
                       {item.action === 'add_sets' ? (
-                        <span>
-                          {prevEx?.exercise?.name ?? 'Exercício da sessão'}
-                          {prevEx && (
-                            <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)]">
-                              ({prevEx.sets}s → {Math.max(1, prevEx.sets + item.setsDelta)}s)
+                        resolvedAddSets?.isOrphaned ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[var(--warn)]">
+                              {resolvedAddSets.exerciseName
+                                ? `${resolvedAddSets.exerciseName} (removido da sessão)`
+                                : 'Exercício alterado/removido da sessão'}
                             </span>
-                          )}
-                        </span>
+                            {prevSession && prevSession.exercises.length > 0 && (
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  const nextSeId = e.target.value;
+                                  const chosen = prevSession.exercises.find(
+                                    (ex) => ex.id === nextSeId
+                                  );
+                                  if (!chosen) return;
+                                  setItems((prev) =>
+                                    prev.map((x, i) =>
+                                      i === idx
+                                        ? {
+                                            ...x,
+                                            sessionExerciseId: chosen.id,
+                                            exerciseId: chosen.exerciseId,
+                                          }
+                                        : x
+                                    )
+                                  );
+                                }}
+                                className="rounded-lg border border-[var(--warn)]/50 bg-[var(--bg)] px-2 py-1 text-[11px] font-medium text-[var(--text)]"
+                              >
+                                <option value="">Revincular exercício...</option>
+                                {prevSession.exercises.map((ex, exIdx) => (
+                                  <option key={ex.id} value={ex.id}>
+                                    {exIdx + 1}.{' '}
+                                    {ex.exercise?.name ??
+                                      exerciseMap.get(ex.exerciseId)?.name ??
+                                      ex.exerciseId}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        ) : (
+                          <span>
+                            {resolvedAddSets?.exerciseName}
+                            {prevEx && (
+                              <span className="ml-1.5 text-[11px] font-normal text-[var(--text-muted)]">
+                                ({prevEx.effectiveSets}s →{' '}
+                                {Math.max(1, prevEx.effectiveSets + item.setsDelta)}s)
+                              </span>
+                            )}
+                          </span>
+                        )
                       ) : (
                         (extraEx?.name ?? item.exerciseId)
                       )}
@@ -560,7 +616,7 @@ export function VolumeLayersModal({
                   <button
                     key={ex.id}
                     type="button"
-                    onClick={() => addSetsAdjustment(activePrevSession.id, ex.id)}
+                    onClick={() => addSetsAdjustment(activePrevSession.id, ex.id, ex.exerciseId)}
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text)] hover:border-[var(--success)] hover:text-[var(--success)] cursor-pointer"
                   >
                     <Plus className="h-3 w-3" />
