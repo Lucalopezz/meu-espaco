@@ -1128,4 +1128,27 @@ describe('Meu Espaço REST API (Calendar, Workouts, Diet & Integration)', () => 
 
     await reqJson(`/api/workouts/plans/${plan.data.id}`, { method: 'DELETE' });
   });
+
+  it('supports flexible token + fuzzy exercise search ranked by relevance (Issue #43)', async () => {
+    const remadaT = await reqJson<Array<{ id: string; name: string }>>(
+      '/api/workouts/exercises?q=remada%20T'
+    );
+    assert.equal(remadaT.status, 200);
+    assert.ok(remadaT.data.length >= 2);
+    const topTwoIds = remadaT.data.slice(0, 2).map((e) => e.id);
+    assert.ok(topTwoIds.includes('ex_remada_barra_t'));
+    assert.ok(topTwoIds.includes('ex_remada_barra_t_apoio'));
+
+    const typoSearch = await reqJson<Array<{ id: string; name: string }>>(
+      '/api/workouts/exercises?q=triceps%20franses'
+    );
+    assert.equal(typoSearch.status, 200);
+    assert.equal(typoSearch.data[0]?.id, 'ex_triceps_frances_polia');
+
+    const inverted = await reqJson<Array<{ id: string; name: string }>>(
+      '/api/workouts/exercises?q=45%20leg'
+    );
+    assert.equal(inverted.status, 200);
+    assert.ok(inverted.data.some((e) => e.id === 'ex_leg_press_45'));
+  });
 });

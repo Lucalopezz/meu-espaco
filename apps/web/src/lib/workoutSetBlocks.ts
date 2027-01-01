@@ -1,4 +1,5 @@
 import {
+  searchExercises,
   WORKOUT_SET_TYPE_META,
   type Exercise,
   type WorkoutSetBlock,
@@ -134,8 +135,8 @@ export function removeSetBlockAt(blocks: WorkoutSetBlock[], blockIdx: number): W
 }
 
 /**
- * Filtra o catálogo de exercícios por termo de busca (nome, equipamento ou músculo primário)
- * e por grupamento muscular opcional, limitando a quantidade retornada para a UI.
+ * Filtra e ordena o catálogo de exercícios por relevância usando busca por tokens e
+ * similaridade (nome, equipamento, notas e grupamento muscular), limitando a quantidade retornada.
  */
 export function filterExercisesCatalog(
   exercises: Exercise[],
@@ -144,16 +145,11 @@ export function filterExercisesCatalog(
   muscleFilter: string,
   limit = 25
 ): Exercise[] {
-  const q = search.trim().toLowerCase();
-  return exercises
-    .filter((e) => {
-      if (muscleFilter && e.primaryMuscleId !== muscleFilter) return false;
-      if (!q) return true;
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.equipment.toLowerCase().includes(q) ||
-        (muscleMap.get(e.primaryMuscleId) || '').toLowerCase().includes(q)
-      );
-    })
-    .slice(0, limit);
+  return searchExercises(exercises, {
+    query: search,
+    muscleId: muscleFilter || undefined,
+    includeSecondaryMuscles: false,
+    muscleNamesById: muscleMap,
+    limit,
+  });
 }
