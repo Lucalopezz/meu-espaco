@@ -1,10 +1,11 @@
-import type {
-  Exercise,
-  ExerciseSearchFilters,
-  ExerciseSecondaryMuscle,
-  MuscleGroup,
-  MuscleRegion,
-  UpdateMuscleTargetsInput,
+import {
+  searchExercises,
+  type Exercise,
+  type ExerciseSearchFilters,
+  type ExerciseSecondaryMuscle,
+  type MuscleGroup,
+  type MuscleRegion,
+  type UpdateMuscleTargetsInput,
 } from '@meu-espaco/shared';
 import type { Db } from '../../db/index.js';
 import { withTransaction } from '../../db/index.js';
@@ -53,11 +54,6 @@ export class ExercisesRepository {
     const where: string[] = [];
     const params: Array<string | number> = [];
 
-    if (filters?.search?.trim()) {
-      where.push('(LOWER(name) LIKE LOWER(?) OR LOWER(equipment) LIKE LOWER(?))');
-      const like = `%${filters.search.trim()}%`;
-      params.push(like, like);
-    }
     if (filters?.muscleId) {
       where.push(
         '(primary_muscle_id = ? OR id IN (SELECT exercise_id FROM exercise_secondary_muscles WHERE muscle_group_id = ?))'
@@ -93,7 +89,7 @@ export class ExercisesRepository {
       secMap.set(s.exercise_id, list);
     }
 
-    return rows.map((r) => ({
+    const hydrated = rows.map((r) => ({
       id: r.id,
       name: r.name,
       primaryMuscleId: r.primary_muscle_id,
@@ -106,6 +102,15 @@ export class ExercisesRepository {
       performed: Boolean(r.performed),
       isCustom: Boolean(r.is_custom),
     }));
+
+    const searchTerm = filters?.search?.trim();
+    if (!searchTerm) return hydrated;
+
+    const muscleNamesById = new Map(this.listMuscleGroups().map((m) => [m.id, m.name]));
+    return searchExercises(hydrated, {
+      query: searchTerm,
+      muscleNamesById,
+    });
   }
 
   getExerciseById(id: string): Exercise | null {
