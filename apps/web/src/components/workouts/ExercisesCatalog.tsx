@@ -1,4 +1,4 @@
-import type { Exercise, MuscleGroup } from '@meu-espaco/shared';
+import { searchExercises, type Exercise, type MuscleGroup } from '@meu-espaco/shared';
 import { Pencil, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -22,23 +22,16 @@ export function ExercisesCatalog({ exercises, muscles, onCreate, onEdit }: Exerc
   }, [exercises]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return exercises.filter((e) => {
+    const byScope = exercises.filter((e) => {
       if (scope === 'performed' && !e.performed) return false;
       if (scope === 'additional' && e.performed) return false;
-      if (
-        muscleFilter &&
-        e.primaryMuscleId !== muscleFilter &&
-        !e.secondaryMuscles.some((s) => s.muscleGroupId === muscleFilter)
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.equipment.toLowerCase().includes(q) ||
-        (muscleMap.get(e.primaryMuscleId) || '').toLowerCase().includes(q)
-      );
+      return true;
+    });
+    return searchExercises(byScope, {
+      query: search,
+      muscleId: muscleFilter || undefined,
+      includeSecondaryMuscles: true,
+      muscleNamesById: muscleMap,
     });
   }, [exercises, scope, muscleFilter, search, muscleMap]);
 
